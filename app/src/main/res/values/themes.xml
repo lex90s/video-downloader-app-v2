@@ -1,0 +1,5 @@
+<resources>
+    <!-- Basic look for the window behind our screens. The screens themselves
+         are drawn with Jetpack Compose in the Kotlin code. -->
+    <style name="Theme.VideoDownloader" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

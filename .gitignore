@@ -1,0 +1,15 @@
+# Files Android Studio and Gradle create on your computer. They shouldn't be shared.
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.jks
+*.keystore

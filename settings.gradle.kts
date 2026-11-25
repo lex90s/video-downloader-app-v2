@@ -1,0 +1,19 @@
+// Tells Gradle (the build tool) where to download its add-ons from,
+// and which parts ("modules") make up this project. We only have one: "app".
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "Video Downloader"
+include(":app")
