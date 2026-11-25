@@ -12,10 +12,17 @@ android {
 
     defaultConfig {
         applicationId = "com.lex90s.videodownloader"
-        minSdk = 26        // Android 8.0 and newer
+        minSdk = 29        // Android 10 and newer
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
+
+        // The download engine includes separate versions for each kind of phone
+        // processor. Only keep the ones we need, so the app stays smaller:
+        // arm64-v8a is almost every real phone, x86_64 is the computer emulator.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     buildTypes {
@@ -34,6 +41,13 @@ android {
     buildFeatures {
         compose = true
     }
+    packaging {
+        jniLibs {
+            // The download engine runs programs stored as ".so" files, which
+            // only works if they're unpacked when the app is installed.
+            useLegacyPackaging = true
+        }
+    }
 }
 
 kotlin {
@@ -49,5 +63,9 @@ dependencies {
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    // yt-dlp (the download engine) and ffmpeg (joins video and sound together).
+    implementation(libs.youtubedl.library)
+    implementation(libs.youtubedl.ffmpeg)
     debugImplementation(libs.androidx.ui.tooling)
 }

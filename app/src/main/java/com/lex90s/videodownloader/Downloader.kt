@@ -1,0 +1,170 @@
+package com.lex90s.videodownloader
+
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.provider.MediaStore
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Downloads a video from a web page link and saves it to the phone's gallery.
+ *
+ * The hard part, finding the real video file behind an X, Instagram or TikTok
+ * link, is done by yt-dlp: a free, widely used download engine that knows how
+ * over a thousand websites work. We use a version of it packaged for Android.
+ */
+object Downloader {
+
+    /** Folder inside the phone's "Movies" folder where videos are saved. */
+    private const val GALLERY_FOLDER = "Movies/Video Downloader"
+
+    /** How often to fetch the newest yt-dlp. Sites change often and break old versions. */
+    private const val UPDATE_EVERY_MS = 24L * 60 * 60 * 1000
+
+    private var isReady = false
+
+    /**
+     * Unpacks the download engine the first time it's needed.
+     * This takes a few seconds the first time the app is used.
+     */
+    private fun prepare(context: Context) {
+        if (isReady) return
+        YoutubeDL.getInstance().init(context)
+        FFmpeg.getInstance().init(context)
+        isReady = true
+    }
+
+    /**
+     * Fetches the newest yt-dlp once a day. If it fails (for example, no
+     * internet), we carry on with the version we already have.
+     */
+    private fun updateIfDue(context: Context) {
+        val prefs = context.getSharedPreferences("downloader", Context.MODE_PRIVATE)
+        val lastUpdate = prefs.getLong("last_update", 0L)
+        if (System.currentTimeMillis() - lastUpdate < UPDATE_EVERY_MS) return
+        try {
+            YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel._STABLE)
+            prefs.edit().putLong("last_update", System.currentTimeMillis()).apply()
+        } catch (e: Exception) {
+            // Not a problem: the version built into the app still works for most links.
+        }
+    }
+
+    /**
+     * Downloads the video at [url] and saves it to the gallery.
+     *
+     * [onStatus] is called with a short message about what's happening.
+     * [onProgress] is called with a number from 0 to 100 while downloading.
+     * Returns the saved video's address in the gallery.
+     * Throws an exception with a readable message if something goes wrong.
+     */
+    suspend fun download(
+        context: Context,
+        url: String,
+        onStatus: (String) -> Unit,
+        onProgress: (Float) -> Unit,
+    ): SavedVideo = withContext(Dispatchers.IO) {
+        onStatus("Getting ready…")
+        prepare(context)
+        onStatus("Checking for updates…")
+        updateIfDue(context)
+
+        // Download into a fresh, empty folder in the app's private storage first.
+        val workFolder = File(context.cacheDir, "download-${System.currentTimeMillis()}")
+        workFolder.mkdirs()
+
+        try {
+            onStatus("Finding the video…")
+            val request = YoutubeDLRequest(url).apply {
+                // Best quality that plays everywhere (MP4), joining video and
+                // sound if the site keeps them separate.
+                addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
+                addOption("--merge-output-format", "mp4")
+                // If a post has several videos, only take the first one for now.
+                addOption("--no-playlist")
+                // Name the file after the video's title (cut short if very long).
+                addOption("-o", File(workFolder, "%(title).60B [%(id)s].%(ext)s").absolutePath)
+            }
+
+            YoutubeDL.getInstance().execute(request, null) { progress, _, _ ->
+                if (progress > 0f) {
+                    onStatus("Downloading…")
+                    onProgress(progress)
+                }
+            }
+
+            val videoFile = workFolder.listFiles()
+                ?.filter { it.isFile && !it.name.endsWith(".part") }
+                ?.maxByOrNull { it.length() }
+                ?: throw Exception("The download finished but no video file was found.")
+
+            onStatus("Saving to your gallery…")
+            saveToGallery(context, videoFile)
+        } catch (e: Exception) {
+            throw Exception(friendlyError(e), e)
+        } finally {
+            workFolder.deleteRecursively()
+        }
+    }
+
+    /** Copies [file] into the phone's Movies folder so it shows up in the gallery. */
+    private fun saveToGallery(context: Context, file: File): SavedVideo {
+        val resolver = context.contentResolver
+        val details = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, GALLERY_FOLDER)
+            // Hide it from other apps until the copy has finished.
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val uri = resolver.insert(collection, details)
+            ?: throw Exception("Couldn't create the video in your gallery.")
+
+        try {
+            resolver.openOutputStream(uri)?.use { output ->
+                file.inputStream().use { input -> input.copyTo(output) }
+            } ?: throw Exception("Couldn't write the video to your gallery.")
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+
+        details.clear()
+        details.put(MediaStore.Video.Media.IS_PENDING, 0)
+        resolver.update(uri, details, null, null)
+        return SavedVideo(name = file.nameWithoutExtension, uri = uri)
+    }
+
+    /** Turns yt-dlp's technical error output into one readable sentence. */
+    private fun friendlyError(e: Exception): String {
+        val text = e.message.orEmpty()
+        return when {
+            text.contains("login", ignoreCase = true) ||
+                text.contains("cookies", ignoreCase = true) ->
+                "This site needs you to be logged in to download this video. " +
+                    "Logging in isn't supported yet."
+            text.contains("No video", ignoreCase = true) ->
+                "This post doesn't seem to contain a video."
+            text.contains("Unsupported URL", ignoreCase = true) ->
+                "This website isn't supported."
+            text.contains("Unable to resolve host", ignoreCase = true) ||
+                text.contains("Failed to resolve", ignoreCase = true) ->
+                "Couldn't connect. Check your internet connection and try again."
+            else -> {
+                // Show yt-dlp's own error line, which usually says what went wrong.
+                text.lines().lastOrNull { it.startsWith("ERROR:") }
+                    ?.removePrefix("ERROR:")?.trim()
+                    ?: text.ifBlank { "Something went wrong." }
+            }
+        }
+    }
+}
+
+/** A video saved in the gallery: its name and its address, used to open it. */
+data class SavedVideo(val name: String, val uri: Uri)
