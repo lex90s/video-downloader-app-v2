@@ -12,8 +12,8 @@ import kotlinx.coroutines.launch
 sealed interface DownloadState {
     data object NotStarted : DownloadState
     data class Working(val status: String, val percent: Float?) : DownloadState
-    data class Finished(val video: SavedVideo) : DownloadState
-    data class Failed(val message: String) : DownloadState
+    data class Finished(val videos: List<SavedVideo>) : DownloadState
+    data class Failed(val message: String, val details: String) : DownloadState
 }
 
 /**
@@ -34,7 +34,7 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
 
         viewModelScope.launch {
             state = try {
-                val video = Downloader.download(
+                val videos = Downloader.download(
                     context = getApplication(),
                     url = url,
                     onStatus = { status ->
@@ -46,9 +46,11 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
                         state = DownloadState.Working(status, percent)
                     },
                 )
-                DownloadState.Finished(video)
+                DownloadState.Finished(videos)
+            } catch (e: DownloadException) {
+                DownloadState.Failed(e.message ?: "Something went wrong.", e.technicalDetails)
             } catch (e: Exception) {
-                DownloadState.Failed(e.message ?: "Something went wrong.")
+                DownloadState.Failed("Something went wrong.", e.toString())
             }
         }
     }

@@ -24,6 +24,9 @@ object Downloader {
     private const val GALLERY_FOLDER = "Movies/Video Downloader"
 
     /** How often to fetch the newest yt-dlp. Sites change often and break old versions. */
+    /** File types that count as videos when we look at what yt-dlp saved. */
+    private val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mov", "webm", "mkv")
+
     private const val UPDATE_EVERY_MS = 24L * 60 * 60 * 1000
 
     private var isReady = false
@@ -60,7 +63,7 @@ object Downloader {
      *
      * [onStatus] is called with a short message about what's happening.
      * [onProgress] is called with a number from 0 to 100 while downloading.
-     * Returns the saved video's address in the gallery.
+     * Returns the saved videos (usually one, but a post can hold several).
      * Throws an exception with a readable message if something goes wrong.
      */
     suspend fun download(
@@ -68,7 +71,7 @@ object Downloader {
         url: String,
         onStatus: (String) -> Unit,
         onProgress: (Float) -> Unit,
-    ): SavedVideo = withContext(Dispatchers.IO) {
+    ): List<SavedVideo> = withContext(Dispatchers.IO) {
         onStatus("Getting ready…")
         prepare(context)
         onStatus("Checking for updates…")
@@ -85,28 +88,43 @@ object Downloader {
                 // sound if the site keeps them separate.
                 addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
                 addOption("--merge-output-format", "mp4")
-                // If a post has several videos, only take the first one for now.
+                // If a link points to a video inside a playlist, take just that video.
                 addOption("--no-playlist")
+                // If one item in a post fails, carry on with the others.
+                addOption("--ignore-errors")
                 // Name the file after the video's title (cut short if very long).
                 addOption("-o", File(workFolder, "%(title).60B [%(id)s].%(ext)s").absolutePath)
             }
 
-            YoutubeDL.getInstance().execute(request, null) { progress, _, _ ->
-                if (progress > 0f) {
-                    onStatus("Downloading…")
-                    onProgress(progress)
+            // yt-dlp can report an error even though it saved a video. For
+            // example, an Instagram post mixing photos and videos downloads the
+            // videos, then complains that the photos "have no video". So we note
+            // the error, and only give up if no video file was saved at all.
+            var engineError: Exception? = null
+            try {
+                YoutubeDL.getInstance().execute(request, null) { progress, _, _ ->
+                    if (progress > 0f) {
+                        onStatus("Downloading…")
+                        onProgress(progress)
+                    }
                 }
+            } catch (e: Exception) {
+                engineError = e
             }
 
-            val videoFile = workFolder.listFiles()
-                ?.filter { it.isFile && !it.name.endsWith(".part") }
-                ?.maxByOrNull { it.length() }
-                ?: throw Exception("The download finished but no video file was found.")
+            val videoFiles = workFolder.listFiles()
+                ?.filter { it.isFile && it.extension.lowercase() in VIDEO_EXTENSIONS }
+                ?.sortedBy { it.name }
+                .orEmpty()
+
+            if (videoFiles.isEmpty()) {
+                throw engineError ?: Exception("yt-dlp finished but saved no video file.")
+            }
 
             onStatus("Saving to your gallery…")
-            saveToGallery(context, videoFile)
+            videoFiles.map { saveToGallery(context, it) }
         } catch (e: Exception) {
-            throw Exception(friendlyError(e), e)
+            throw DownloadException(friendlyError(e), technicalDetails = e.message.orEmpty())
         } finally {
             workFolder.deleteRecursively()
         }
@@ -149,7 +167,8 @@ object Downloader {
                 text.contains("cookies", ignoreCase = true) ->
                 "This site needs you to be logged in to download this video. " +
                     "Logging in isn't supported yet."
-            text.contains("No video", ignoreCase = true) ->
+            text.contains("No video formats found", ignoreCase = true) ||
+                text.contains("saved no video file", ignoreCase = true) ->
                 "This post doesn't seem to contain a video."
             text.contains("Unsupported URL", ignoreCase = true) ->
                 "This website isn't supported."
@@ -165,6 +184,9 @@ object Downloader {
         }
     }
 }
+
+/** A failed download: a short [message] for you, plus yt-dlp's own words for fixing it. */
+class DownloadException(message: String, val technicalDetails: String) : Exception(message)
 
 /** A video saved in the gallery: its name and its address, used to open it. */
 data class SavedVideo(val name: String, val uri: Uri)

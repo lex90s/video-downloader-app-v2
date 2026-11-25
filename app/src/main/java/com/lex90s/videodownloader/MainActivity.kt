@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,10 +21,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -155,13 +161,17 @@ fun SharedLinkScreen(
         }
 
         is DownloadState.Finished -> {
-            Text("Saved to your gallery ✓", fontWeight = FontWeight.Medium)
+            val count = state.videos.size
+            Text(
+                if (count == 1) "Saved to your gallery ✓" else "Saved $count videos to your gallery ✓",
+                fontWeight = FontWeight.Medium
+            )
             Text(
                 "You'll find it in Movies > Video Downloader.",
                 style = MaterialTheme.typography.bodySmall
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { onOpenVideo(state.video) }) { Text("Watch it") }
+                Button(onClick = { onOpenVideo(state.videos.first()) }) { Text("Watch it") }
                 OutlinedButton(onClick = onClose) { Text("Close") }
             }
         }
@@ -172,6 +182,19 @@ fun SharedLinkScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = onRetry) { Text("Try again") }
                 OutlinedButton(onClick = onClose) { Text("Close") }
+            }
+            // The exact error from yt-dlp, hidden until you tap. Useful for
+            // working out what went wrong.
+            if (state.details.isNotBlank()) {
+                var showDetails by remember { mutableStateOf(false) }
+                TextButton(onClick = { showDetails = !showDetails }) {
+                    Text(if (showDetails) "Hide details" else "Show details")
+                }
+                if (showDetails) {
+                    SelectionContainer {
+                        Text(state.details, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
     }
