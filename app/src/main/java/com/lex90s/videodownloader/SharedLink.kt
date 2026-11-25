@@ -33,4 +33,13 @@ object SharedLink {
             else -> null
         }
     }
+
+    /**
+     * Puts "a" or "an" in front of a site name, going by how it sounds:
+     * "an X", "an Instagram", but "a TikTok".
+     */
+    fun withArticle(site: String): String {
+        val soundsLikeVowel = site.first().lowercaseChar() in "aeiou" || site == "X"
+        return if (soundsLikeVowel) "an $site" else "a $site"
+    }
 }
