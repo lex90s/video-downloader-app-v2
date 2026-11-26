@@ -66,7 +66,7 @@ object Notifications {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         show(
-            context, downloadId,
+            context, resultId(downloadId),
             NotificationCompat.Builder(context, RESULT_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_download)
                 .setContentTitle(title)
@@ -80,7 +80,7 @@ object Notifications {
     /** Tells you a download failed, and why. */
     fun showFailed(context: Context, downloadId: Int, message: String) {
         show(
-            context, downloadId,
+            context, resultId(downloadId),
             NotificationCompat.Builder(context, RESULT_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_download)
                 .setContentTitle("Couldn't download video")
@@ -103,12 +103,16 @@ object Notifications {
         // If you said no to notifications, Android won't show them. That's fine:
         // downloads still work, you just won't be told when they finish.
         if (manager.areNotificationsEnabled()) {
-            // Result notifications use the download's number plus 1000, so they
-            // never replace the ongoing "Downloading…" one.
-            val finalId = if (id == PROGRESS_NOTIFICATION_ID) id else id + 1000
-            manager.notify(finalId, notification)
+            manager.notify(id, notification)
         }
     }
+
+    /**
+     * The notification number for a finished download. It must never equal
+     * [PROGRESS_NOTIFICATION_ID]: when the "Downloading…" notification is removed,
+     * anything sharing its number is removed too.
+     */
+    private fun resultId(downloadId: Int) = 1000 + downloadId
 
     private fun openAppIntent(context: Context): PendingIntent {
         val open = Intent(context, MainActivity::class.java)
