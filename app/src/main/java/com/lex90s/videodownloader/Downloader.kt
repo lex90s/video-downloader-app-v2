@@ -9,6 +9,7 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -23,10 +24,10 @@ object Downloader {
     /** Folder inside the phone's "Movies" folder where videos are saved. */
     private const val GALLERY_FOLDER = "Movies/Video Downloader v2"
 
-    /** How often to fetch the newest yt-dlp. Sites change often and break old versions. */
     /** File types that count as videos when we look at what yt-dlp saved. */
     private val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mov", "webm", "mkv")
 
+    /** How often to fetch the newest yt-dlp. Sites change often and break old versions. */
     private const val UPDATE_EVERY_MS = 24L * 60 * 60 * 1000
 
     /** Internal note used when a YouTube video is refused. */
@@ -35,12 +36,16 @@ object Downloader {
     /** Internal note used when a post turns out to have no video in it. */
     private const val NO_VIDEO = "yt-dlp finished but saved no video file."
 
+    /** Most videos we list from one page, so a huge page doesn't take forever. */
+    private const val MAX_FOUND = 200
+
     private var isReady = false
 
     /**
      * Unpacks the download engine the first time it's needed.
      * This takes a few seconds the first time the app is used.
      */
+    @Synchronized // The screen and the background downloads can both ask at once.
     private fun prepare(context: Context) {
         if (isReady) return
         YoutubeDL.getInstance().init(context)
@@ -52,6 +57,7 @@ object Downloader {
      * Fetches the newest yt-dlp once a day. If it fails (for example, no
      * internet), we carry on with the version we already have.
      */
+    @Synchronized
     private fun updateIfDue(context: Context) {
         val prefs = context.getSharedPreferences("downloader", Context.MODE_PRIVATE)
         val lastUpdate = prefs.getLong("last_update", 0L)
@@ -65,7 +71,116 @@ object Downloader {
     }
 
     /**
+     * Looks at the page at [url] and lists the videos on it, without downloading
+     * anything. This is the "Find videos" step.
+     *
+     * yt-dlp does the looking. For sites it knows (Vimeo, Reddit…) it finds
+     * the video directly. For any other web page it reads the page and picks
+     * out every video player in it, which is how pages with several videos
+     * become a list. "--flat-playlist" makes it list them quickly, without
+     * opening each one.
+     */
+    suspend fun findVideos(context: Context, url: String): FindResult = withContext(Dispatchers.IO) {
+        prepare(context)
+        updateIfDue(context)
+        if (SharedLink.isYouTube(url)) return@withContext FindResult.OnlyYouTube
+
+        val request = YoutubeDLRequest(url).apply {
+            // Print what was found as data (JSON) instead of downloading it.
+            addOption("--dump-single-json")
+            addOption("--flat-playlist")
+            addOption("--playlist-end", MAX_FOUND.toString())
+        }
+        val output = try {
+            YoutubeDL.getInstance().execute(request).out.orEmpty()
+        } catch (e: Exception) {
+            // yt-dlp says "Unsupported URL" when it read the page but found no video in it.
+            if (e.message.orEmpty().contains("Unsupported URL", ignoreCase = true)) {
+                return@withContext FindResult.NoneFound
+            }
+            throw DownloadException(friendlyError(e, url), technicalDetails = e.message.orEmpty())
+        }
+        try {
+            readFoundVideos(output)
+        } catch (e: Exception) {
+            throw DownloadException(
+                "Couldn't understand what was found on this page.",
+                technicalDetails = e.toString(),
+            )
+        }
+    }
+
+    /** Turns yt-dlp's list of what's on a page (JSON) into a [FindResult]. */
+    internal fun readFoundVideos(json: String): FindResult {
+        val page = JSONObject(json)
+        val type = page.textOrNull("_type") ?: "video"
+
+        // The link is a single video.
+        if (type != "playlist" && type != "multi_video") {
+            if (isYouTubeEntry(page)) return FindResult.OnlyYouTube
+            return FindResult.One(item = null, title = page.textOrNull("title"))
+        }
+
+        // The page holds a list of videos. Each one's position in the list
+        // (starting at 1) is how we later tell yt-dlp which ones to download.
+        val entries = page.optJSONArray("entries") ?: return FindResult.NoneFound
+        val found = mutableListOf<FoundVideo>()
+        var youTubeSkipped = 0
+        for (i in 0 until entries.length()) {
+            val entry = entries.optJSONObject(i) ?: continue
+            if (isYouTubeEntry(entry)) {
+                youTubeSkipped++
+                continue
+            }
+            val number = found.size + 1
+            // Videos embedded from other sites often have no title until opened,
+            // so name them by number and site instead, e.g. "Video 3 (Vimeo)".
+            val site = entry.textOrNull("ie_key")?.takeIf { it != "Generic" }
+            val title = entry.textOrNull("title")
+                ?: if (site != null) "Video $number ($site)" else "Video $number"
+            found += FoundVideo(item = i + 1, title = title, thumbnail = thumbnailOf(entry))
+        }
+
+        return when {
+            found.isEmpty() && youTubeSkipped > 0 -> FindResult.OnlyYouTube
+            found.isEmpty() -> FindResult.NoneFound
+            found.size == 1 -> FindResult.One(item = found[0].item, title = found[0].title)
+            else -> FindResult.Several(found)
+        }
+    }
+
+    /** True if a found video is a YouTube one, which the app refuses. */
+    private fun isYouTubeEntry(entry: JSONObject): Boolean {
+        val engine = (entry.textOrNull("ie_key") ?: "") + " " + (entry.textOrNull("extractor_key") ?: "")
+        if (engine.contains("youtube", ignoreCase = true)) return true
+        return listOf("url", "webpage_url").any { key ->
+            entry.textOrNull(key)?.let { SharedLink.isYouTube(it) } == true
+        }
+    }
+
+    /** The address of a found video's preview picture, if the page gave one. */
+    private fun thumbnailOf(entry: JSONObject): String? {
+        entry.textOrNull("thumbnail")?.let { return it }
+        val all = entry.optJSONArray("thumbnails") ?: return null
+        // yt-dlp lists them smallest to largest, so the last one is the sharpest.
+        for (i in all.length() - 1 downTo 0) {
+            all.optJSONObject(i)?.textOrNull("url")?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * Reads a piece of text from JSON, or null if it's missing or empty.
+     * (Android's own optString() turns a JSON "null" into the word "null".)
+     */
+    private fun JSONObject.textOrNull(key: String): String? =
+        if (isNull(key)) null else optString(key).ifBlank { null }
+
+    /**
      * Downloads the video at [url] and saves it to the gallery.
+     *
+     * If [item] is given, [url] is a page with several videos, and only the
+     * video at that position (from [findVideos]) is downloaded.
      *
      * [onStatus] is called with a short message about what's happening.
      * [onProgress] is called with a number from 0 to 100 while downloading.
@@ -75,6 +190,7 @@ object Downloader {
     suspend fun download(
         context: Context,
         url: String,
+        item: Int? = null,
         onStatus: (String) -> Unit,
         onProgress: (Float) -> Unit,
     ): List<SavedVideo> = withContext(Dispatchers.IO) {
@@ -121,7 +237,9 @@ object Downloader {
                     "%(title).60B [%(id)s].%(ext)s"
                 }
                 try {
-                    val request = newRequest(link, workFolder, fileName, isTumblr = tumblrPost != null)
+                    val request = newRequest(
+                        link, workFolder, fileName, isTumblr = tumblrPost != null, item = item
+                    )
                     val response = YoutubeDL.getInstance().execute(request, null) { progress, _, _ ->
                         if (progress > 0f) {
                             onStatus("Downloading…")
@@ -155,7 +273,13 @@ object Downloader {
     }
 
     /** The instructions we give yt-dlp for downloading [link] into [workFolder] as [fileName]. */
-    private fun newRequest(link: String, workFolder: File, fileName: String, isTumblr: Boolean) =
+    private fun newRequest(
+        link: String,
+        workFolder: File,
+        fileName: String,
+        isTumblr: Boolean,
+        item: Int?,
+    ) =
         YoutubeDLRequest(link).apply {
             // Best quality that plays everywhere (MP4), joining video and
             // sound if the site keeps them separate.
@@ -165,8 +289,13 @@ object Downloader {
             // gallery app plays them. This is quick: the picture and sound
             // themselves aren't changed.
             if (isTumblr) addOption("--remux-video", "mp4")
-            // If a link points to a video inside a playlist, take just that video.
-            addOption("--no-playlist")
+            if (item != null) {
+                // A page with several videos: take only the one that was ticked.
+                addOption("--playlist-items", item.toString())
+            } else {
+                // If a link points to a video inside a playlist, take just that video.
+                addOption("--no-playlist")
+            }
             // If one item in a post fails, carry on with the others.
             addOption("--ignore-errors")
             // Skip anything that turns out to be a YouTube video. This catches
@@ -206,7 +335,7 @@ object Downloader {
     }
 
     /** Turns yt-dlp's technical error output into one readable sentence. */
-    private fun friendlyError(e: Exception, url: String): String {
+    internal fun friendlyError(e: Exception, url: String): String {
         val text = e.message.orEmpty()
         val needsLogin = text.contains("login", ignoreCase = true) ||
             text.contains("cookies", ignoreCase = true)
@@ -251,3 +380,18 @@ class DownloadException(message: String, val technicalDetails: String) : Excepti
 
 /** A video saved in the gallery: its name and its address, used to open it. */
 data class SavedVideo(val name: String, val uri: Uri)
+
+/** What the "Find videos" step found on a page. */
+sealed interface FindResult {
+    /** One video. [item] is its position on the page, or null if the link is the video itself. */
+    data class One(val item: Int?, val title: String?) : FindResult
+    /** Several videos, to choose from. */
+    data class Several(val videos: List<FoundVideo>) : FindResult
+    /** No videos on the page. */
+    data object NoneFound : FindResult
+    /** Only YouTube videos, which the app doesn't download. */
+    data object OnlyYouTube : FindResult
+}
+
+/** A video found on a page: its position on the page, its title and its preview picture. */
+data class FoundVideo(val item: Int, val title: String, val thumbnail: String?)

@@ -15,8 +15,8 @@ android {
         applicationId = "com.lex90s.videodownloader.v2"
         minSdk = 29        // Android 10 and newer
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
 
         // The download engine includes separate versions for each kind of phone
         // processor. Only keep the ones we need, so the app stays smaller:
@@ -68,5 +68,7 @@ dependencies {
     // yt-dlp (the download engine) and ffmpeg (joins video and sound together).
     implementation(libs.youtubedl.library)
     implementation(libs.youtubedl.ffmpeg)
+    // Coil shows each found video's preview picture in the "Find videos" list.
+    implementation(libs.coil.compose)
     debugImplementation(libs.androidx.ui.tooling)
 }

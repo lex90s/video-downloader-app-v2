@@ -6,42 +6,150 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+/** How far the "Find videos" step has got. */
+sealed interface FindState {
+    data object Looking : FindState
+    data class Done(val result: FindResult) : FindState
+    data class Failed(val message: String, val details: String) : FindState
+}
+
 /**
- * Starts a background download and follows its progress for the screen.
+ * One video you chose to download: its title, its position on the page (null
+ * if the link is the video itself), and the number of its background download.
+ */
+data class ChosenVideo(val title: String?, val item: Int?, val downloadId: Int)
+
+/**
+ * Remembers the link you're looking at, finds the videos on it, starts their
+ * background downloads, and follows their progress for the screen.
  *
  * A "ViewModel" keeps going if the screen is rebuilt, for example when you
- * turn the phone sideways, so the download isn't started twice.
+ * turn the phone sideways, so nothing is looked up or downloaded twice.
  */
 class DownloadViewModel(application: Application) : AndroidViewModel(application) {
 
-    /** Null until a download has been started. */
-    var state: DownloadState? by mutableStateOf(null)
+    /** The link being looked at, or null on the home screen. */
+    var url: String? by mutableStateOf(null)
         private set
 
-    private var following: Job? = null
+    /** What the "Find videos" step found. Null until it starts. */
+    var find: FindState? by mutableStateOf(null)
+        private set
 
-    /** Starts downloading [url], unless a download has already started. */
-    fun start(url: String) {
-        if (state != null) return
-        state = DownloadState.Working("Getting ready…", null)
+    /** On a page with several videos: the positions of the ones you ticked. */
+    var ticked: Set<Int> by mutableStateOf(emptySet())
+        private set
 
-        val id = DownloadService.start(getApplication(), url)
+    /** The videos you chose to download. Empty until you press Download. */
+    var chosen: List<ChosenVideo> by mutableStateOf(emptyList())
+        private set
 
-        // Copy this download's progress from the shared noticeboard onto the screen.
-        following?.cancel()
-        following = viewModelScope.launch {
-            DownloadTracker.downloads.collect { all ->
-                all[id]?.let { state = it }
+    /** The latest progress of every download, by its number. */
+    var progress: Map<Int, DownloadState> by mutableStateOf(emptyMap())
+        private set
+
+    private var looking: Job? = null
+
+    init {
+        // Copy download progress from the shared noticeboard onto the screen.
+        viewModelScope.launch {
+            DownloadTracker.downloads.collect { progress = it }
+        }
+    }
+
+    /** How the download with number [id] is going. */
+    fun stateOf(id: Int): DownloadState =
+        progress[id] ?: DownloadState.Working("Waiting…", null)
+
+    /**
+     * Opens [link]: on the screen it shows the link, then finds its videos.
+     * Opening the same link again (for example after turning the phone) does nothing.
+     */
+    fun open(link: String) {
+        if (link == url) return
+        close()
+        url = link
+        if (SharedLink.isYouTube(link)) {
+            find = FindState.Done(FindResult.OnlyYouTube)
+        } else if (SharedLink.siteName(link) != null) {
+            // X, Instagram, TikTok and Tumblr links point at one post, so
+            // there's nothing to choose from: show the Download button straight away.
+            // (A post with several videos still saves all of them.)
+            find = FindState.Done(FindResult.One(item = null, title = null))
+        } else {
+            findVideos()
+        }
+    }
+
+    /** Looks at the page for videos. Also used by "Try again". */
+    fun findVideos() {
+        val link = url ?: return
+        looking?.cancel()
+        find = FindState.Looking
+        ticked = emptySet()
+        looking = viewModelScope.launch {
+            find = try {
+                FindState.Done(Downloader.findVideos(getApplication(), link))
+            } catch (e: DownloadException) {
+                FindState.Failed(e.message ?: "Something went wrong.", e.technicalDetails)
+            } catch (e: CancellationException) {
+                // Leaving the page stops the search. That's not an error.
+                throw e
+            } catch (e: Exception) {
+                FindState.Failed("Something went wrong.", e.toString())
             }
         }
     }
 
-    /** Lets you try again after a failed download. */
-    fun retry(url: String) {
-        state = null
-        start(url)
+    /** Ticks or unticks the video at position [item]. */
+    fun toggle(item: Int) {
+        ticked = if (item in ticked) ticked - item else ticked + item
+    }
+
+    /** Ticks every video in [videos], or unticks them all if they're all ticked already. */
+    fun toggleAll(videos: List<FoundVideo>) {
+        val all = videos.map { it.item }.toSet()
+        ticked = if (ticked.containsAll(all)) emptySet() else all
+    }
+
+    /** Downloads the link's only video. [item] is its position on the page, if it's on one. */
+    fun downloadOne(item: Int?, title: String?) {
+        val link = url ?: return
+        if (chosen.isNotEmpty()) return
+        chosen = listOf(ChosenVideo(title, item, DownloadService.start(getApplication(), link, item)))
+    }
+
+    /** Downloads the ticked videos from [videos], one after another in the background. */
+    fun downloadTicked(videos: List<FoundVideo>) {
+        val link = url ?: return
+        if (chosen.isNotEmpty()) return
+        chosen = videos.filter { it.item in ticked }.map { video ->
+            ChosenVideo(video.title, video.item, DownloadService.start(getApplication(), link, video.item))
+        }
+    }
+
+    /** Tries the failed downloads again. */
+    fun retryFailed() {
+        val link = url ?: return
+        chosen = chosen.map { video ->
+            if (stateOf(video.downloadId) is DownloadState.Failed) {
+                video.copy(downloadId = DownloadService.start(getApplication(), link, video.item))
+            } else {
+                video
+            }
+        }
+    }
+
+    /** Goes back to the home screen. Downloads already started carry on. */
+    fun close() {
+        looking?.cancel()
+        url = null
+        find = null
+        ticked = emptySet()
+        chosen = emptyList()
     }
 }
