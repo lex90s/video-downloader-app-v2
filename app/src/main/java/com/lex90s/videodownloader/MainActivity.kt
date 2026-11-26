@@ -133,10 +133,6 @@ fun HowToUseScreen() {
         "To save a video, open it in X, Instagram or TikTok, tap Share, " +
             "then choose Video Downloader v2."
     )
-    Text(
-        "YouTube videos can't be downloaded with this app.",
-        style = MaterialTheme.typography.bodySmall
-    )
 }
 
 /** Shown instead of downloading when a YouTube link is shared. */
