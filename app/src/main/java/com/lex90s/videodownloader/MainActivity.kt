@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -46,23 +45,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * The app's main screen.
  *
  * It opens in two ways:
- *  1. You tap the app icon: we show short instructions and the Instagram login.
+ *  1. You tap the app icon: we show short instructions.
  *  2. You choose "Video Downloader" in another app's Share menu: Android hands
  *     us the shared text, we find the link in it, and download the video.
  */
 class MainActivity : ComponentActivity() {
 
-    /** Whether you're logged in to Instagram. Checked each time the screen comes back. */
-    private var instagramLoggedIn by mutableStateOf(false)
-
     /** Asks Android to let the app show notifications (Android 13 and newer). */
     private val askForNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* either answer is fine */ }
-
-    override fun onResume() {
-        super.onResume()
-        instagramLoggedIn = InstagramLogin.isLoggedIn(this)
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,18 +95,7 @@ class MainActivity : ComponentActivity() {
                                 onClose = { finish() },
                             )
                         } else {
-                            HowToUseScreen(
-                                instagramLoggedIn = instagramLoggedIn,
-                                onLogIn = {
-                                    startActivity(
-                                        Intent(this@MainActivity, InstagramLoginActivity::class.java)
-                                    )
-                                },
-                                onLogOut = {
-                                    InstagramLogin.logOut(this@MainActivity)
-                                    instagramLoggedIn = false
-                                },
-                            )
+                            HowToUseScreen()
                         }
                     }
                 }
@@ -144,35 +124,12 @@ class MainActivity : ComponentActivity() {
 
 /** Shown when the app is opened from its icon. */
 @Composable
-fun HowToUseScreen(
-    instagramLoggedIn: Boolean,
-    onLogIn: () -> Unit,
-    onLogOut: () -> Unit,
-) {
+fun HowToUseScreen() {
     Text("Video Downloader", style = MaterialTheme.typography.headlineMedium)
     Text(
         "To save a video, open it in X, Instagram or TikTok, tap Share, " +
             "then choose Video Downloader."
     )
-
-    HorizontalDivider()
-
-    Text("Instagram", style = MaterialTheme.typography.titleMedium)
-    if (instagramLoggedIn) {
-        Text("You're logged in. Videos that need a login will download using your account.")
-        OutlinedButton(onClick = onLogOut) { Text("Log out of Instagram") }
-    } else {
-        Text(
-            "Some Instagram videos only download if you're logged in. " +
-                "Your password isn't stored by this app."
-        )
-        Text(
-            "Instagram may restrict accounts it thinks are using outside tools, " +
-                "so consider using a spare account.",
-            style = MaterialTheme.typography.bodySmall
-        )
-        Button(onClick = onLogIn) { Text("Log in to Instagram") }
-    }
 }
 
 /** Shown when a link was shared to the app: the link, then the download's progress. */

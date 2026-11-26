@@ -37,11 +37,6 @@
             </intent-filter>
         </activity>
 
-        <!-- The Instagram login page. -->
-        <activity
-            android:name=".InstagramLoginActivity"
-            android:exported="false" />
-
         <!-- Downloads videos in the background. -->
         <service
             android:name=".DownloadService"

@@ -92,11 +92,6 @@ object Downloader {
                 addOption("--no-playlist")
                 // If one item in a post fails, carry on with the others.
                 addOption("--ignore-errors")
-                // For Instagram, use your saved login if you've logged in.
-                val cookies = InstagramLogin.cookiesFile(context)
-                if (SharedLink.siteName(url) == "Instagram" && cookies.exists()) {
-                    addOption("--cookies", cookies.absolutePath)
-                }
                 // Name the file after the video's title (cut short if very long).
                 addOption("-o", File(workFolder, "%(title).60B [%(id)s].%(ext)s").absolutePath)
             }
@@ -170,13 +165,9 @@ object Downloader {
         val needsLogin = text.contains("login", ignoreCase = true) ||
             text.contains("cookies", ignoreCase = true)
         return when {
-            needsLogin && SharedLink.siteName(url) == "Instagram" ->
-                "Instagram needs you to be logged in to download this video. " +
-                    "Open the Video Downloader app and tap \"Log in to Instagram\". " +
-                    "If you're already logged in, try logging out and in again."
             needsLogin ->
-                "This site needs you to be logged in to download this video, " +
-                    "which isn't supported for this site yet."
+                "This video is only visible to logged-in users, so it can't be " +
+                    "downloaded. Public videos from the same site should still work."
             text.contains("No video formats found", ignoreCase = true) ||
                 text.contains("saved no video file", ignoreCase = true) ->
                 "This post doesn't seem to contain a video."

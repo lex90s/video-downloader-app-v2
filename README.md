@@ -8,12 +8,11 @@ An Android app that saves videos from social media using the phone's **Share** b
 - It finds the link in what was shared and shows it, along with the site name (X, Instagram or TikTok).
 - It downloads the video with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and saves it to the gallery, in **Movies > Video Downloader**.
 - Downloads run in the background with a notification, so you can leave the app. Tap the "Video saved" notification to watch.
-- You can log in to Instagram (from the app's home screen) for videos that need a login. Only Instagram's login cookies are saved, never your password.
 - yt-dlp updates itself once a day, because sites change often.
 
 ## Known limits
 
-- Logging in is only supported for Instagram.
+- Videos only visible to logged-in users can't be downloaded. The app never asks for any account login.
 - Android 10 or newer only.
 
 ## How to run it
@@ -35,7 +34,5 @@ An Android app that saves videos from social media using the phone's **Share** b
 | `app/src/main/java/.../DownloadTracker.kt` | Shares each download's progress between the background service and the screen. |
 | `app/src/main/java/.../DownloadViewModel.kt` | Starts a download and follows its progress for the screen. |
 | `app/src/main/java/.../Notifications.kt` | The "Downloading", "Video saved" and "Couldn't download" notifications. |
-| `app/src/main/java/.../InstagramLogin.kt` | Saves and forgets your Instagram login. |
-| `app/src/main/java/.../InstagramLoginActivity.kt` | Shows Instagram's login page inside the app. |
 | `app/build.gradle.kts` | App settings: ID, version, supported Android versions, libraries. |
 | `gradle/libs.versions.toml` | The list of libraries and their versions. |
