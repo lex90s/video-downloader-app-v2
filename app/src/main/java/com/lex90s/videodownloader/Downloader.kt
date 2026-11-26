@@ -29,6 +29,9 @@ object Downloader {
 
     private const val UPDATE_EVERY_MS = 24L * 60 * 60 * 1000
 
+    /** Internal note used when a YouTube video is refused. */
+    private const val YOUTUBE_BLOCKED = "Blocked: YouTube video"
+
     private var isReady = false
 
     /**
@@ -82,6 +85,10 @@ object Downloader {
         workFolder.mkdirs()
 
         try {
+            // The screen already refuses YouTube links, but check here too in
+            // case a download is started some other way.
+            if (SharedLink.isYouTube(url)) throw Exception(YOUTUBE_BLOCKED)
+
             onStatus("Finding the video…")
             val request = YoutubeDLRequest(url).apply {
                 // Best quality that plays everywhere (MP4), joining video and
@@ -92,6 +99,10 @@ object Downloader {
                 addOption("--no-playlist")
                 // If one item in a post fails, carry on with the others.
                 addOption("--ignore-errors")
+                // Skip anything that turns out to be a YouTube video. This catches
+                // links that don't look like YouTube but lead there, such as a
+                // shortened link, or a web page with a YouTube video in it.
+                addOption("--match-filters", "extractor_key!*=Youtube")
                 // Name the file after the video's title (cut short if very long).
                 addOption("-o", File(workFolder, "%(title).60B [%(id)s].%(ext)s").absolutePath)
             }
@@ -101,13 +112,15 @@ object Downloader {
             // videos, then complains that the photos "have no video". So we note
             // the error, and only give up if no video file was saved at all.
             var engineError: Exception? = null
+            var engineOutput = ""
             try {
-                YoutubeDL.getInstance().execute(request, null) { progress, _, _ ->
+                val response = YoutubeDL.getInstance().execute(request, null) { progress, _, _ ->
                     if (progress > 0f) {
                         onStatus("Downloading…")
                         onProgress(progress)
                     }
                 }
+                engineOutput = response.out.orEmpty()
             } catch (e: Exception) {
                 engineError = e
             }
@@ -118,6 +131,8 @@ object Downloader {
                 .orEmpty()
 
             if (videoFiles.isEmpty()) {
+                // yt-dlp says "does not pass filter" when it skipped a YouTube video.
+                if (engineOutput.contains("does not pass filter")) throw Exception(YOUTUBE_BLOCKED)
                 throw engineError ?: Exception("yt-dlp finished but saved no video file.")
             }
 
@@ -165,6 +180,8 @@ object Downloader {
         val needsLogin = text.contains("login", ignoreCase = true) ||
             text.contains("cookies", ignoreCase = true)
         return when {
+            text.contains(YOUTUBE_BLOCKED) ->
+                "Sorry, this app can't download YouTube videos."
             needsLogin ->
                 "This video is only visible to logged-in users, so it can't be " +
                     "downloaded. Public videos from the same site should still work."
