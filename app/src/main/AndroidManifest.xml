@@ -5,6 +5,11 @@
 
     <!-- Needed to download videos from the internet. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Needed to keep downloading in the background, with a notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Needed to show "Downloading" and "Video saved" notifications (Android 13+). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -31,5 +36,16 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- The Instagram login page. -->
+        <activity
+            android:name=".InstagramLoginActivity"
+            android:exported="false" />
+
+        <!-- Downloads videos in the background. -->
+        <service
+            android:name=".DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

@@ -6,58 +6,42 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** The stages a download goes through, which the screen shows to you. */
-sealed interface DownloadState {
-    data object NotStarted : DownloadState
-    data class Working(val status: String, val percent: Float?) : DownloadState
-    data class Finished(val videos: List<SavedVideo>) : DownloadState
-    data class Failed(val message: String, val details: String) : DownloadState
-}
-
 /**
- * Runs the download and remembers how far it has got.
+ * Starts a background download and follows its progress for the screen.
  *
  * A "ViewModel" keeps going if the screen is rebuilt, for example when you
- * turn the phone sideways, so the download isn't interrupted or started twice.
+ * turn the phone sideways, so the download isn't started twice.
  */
 class DownloadViewModel(application: Application) : AndroidViewModel(application) {
 
-    var state: DownloadState by mutableStateOf(DownloadState.NotStarted)
+    /** Null until a download has been started. */
+    var state: DownloadState? by mutableStateOf(null)
         private set
+
+    private var following: Job? = null
 
     /** Starts downloading [url], unless a download has already started. */
     fun start(url: String) {
-        if (state != DownloadState.NotStarted) return
+        if (state != null) return
         state = DownloadState.Working("Getting ready…", null)
 
-        viewModelScope.launch {
-            state = try {
-                val videos = Downloader.download(
-                    context = getApplication(),
-                    url = url,
-                    onStatus = { status ->
-                        val percent = (state as? DownloadState.Working)?.percent
-                        state = DownloadState.Working(status, percent)
-                    },
-                    onProgress = { percent ->
-                        val status = (state as? DownloadState.Working)?.status ?: "Downloading…"
-                        state = DownloadState.Working(status, percent)
-                    },
-                )
-                DownloadState.Finished(videos)
-            } catch (e: DownloadException) {
-                DownloadState.Failed(e.message ?: "Something went wrong.", e.technicalDetails)
-            } catch (e: Exception) {
-                DownloadState.Failed("Something went wrong.", e.toString())
+        val id = DownloadService.start(getApplication(), url)
+
+        // Copy this download's progress from the shared noticeboard onto the screen.
+        following?.cancel()
+        following = viewModelScope.launch {
+            DownloadTracker.downloads.collect { all ->
+                all[id]?.let { state = it }
             }
         }
     }
 
     /** Lets you try again after a failed download. */
     fun retry(url: String) {
-        state = DownloadState.NotStarted
+        state = null
         start(url)
     }
 }

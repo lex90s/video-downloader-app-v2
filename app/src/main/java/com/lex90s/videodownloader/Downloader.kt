@@ -92,6 +92,11 @@ object Downloader {
                 addOption("--no-playlist")
                 // If one item in a post fails, carry on with the others.
                 addOption("--ignore-errors")
+                // For Instagram, use your saved login if you've logged in.
+                val cookies = InstagramLogin.cookiesFile(context)
+                if (SharedLink.siteName(url) == "Instagram" && cookies.exists()) {
+                    addOption("--cookies", cookies.absolutePath)
+                }
                 // Name the file after the video's title (cut short if very long).
                 addOption("-o", File(workFolder, "%(title).60B [%(id)s].%(ext)s").absolutePath)
             }
@@ -124,7 +129,7 @@ object Downloader {
             onStatus("Saving to your gallery…")
             videoFiles.map { saveToGallery(context, it) }
         } catch (e: Exception) {
-            throw DownloadException(friendlyError(e), technicalDetails = e.message.orEmpty())
+            throw DownloadException(friendlyError(e, url), technicalDetails = e.message.orEmpty())
         } finally {
             workFolder.deleteRecursively()
         }
@@ -160,13 +165,18 @@ object Downloader {
     }
 
     /** Turns yt-dlp's technical error output into one readable sentence. */
-    private fun friendlyError(e: Exception): String {
+    private fun friendlyError(e: Exception, url: String): String {
         val text = e.message.orEmpty()
+        val needsLogin = text.contains("login", ignoreCase = true) ||
+            text.contains("cookies", ignoreCase = true)
         return when {
-            text.contains("login", ignoreCase = true) ||
-                text.contains("cookies", ignoreCase = true) ->
-                "This site needs you to be logged in to download this video. " +
-                    "Logging in isn't supported yet."
+            needsLogin && SharedLink.siteName(url) == "Instagram" ->
+                "Instagram needs you to be logged in to download this video. " +
+                    "Open the Video Downloader app and tap \"Log in to Instagram\". " +
+                    "If you're already logged in, try logging out and in again."
+            needsLogin ->
+                "This site needs you to be logged in to download this video, " +
+                    "which isn't supported for this site yet."
             text.contains("No video formats found", ignoreCase = true) ||
                 text.contains("saved no video file", ignoreCase = true) ->
                 "This post doesn't seem to contain a video."

@@ -7,12 +7,13 @@ An Android app that saves videos from social media using the phone's **Share** b
 - The app shows up in the Share menu when you share a link from another app.
 - It finds the link in what was shared and shows it, along with the site name (X, Instagram or TikTok).
 - It downloads the video with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and saves it to the gallery, in **Movies > Video Downloader**.
+- Downloads run in the background with a notification, so you can leave the app. Tap the "Video saved" notification to watch.
+- You can log in to Instagram (from the app's home screen) for videos that need a login. Only Instagram's login cookies are saved, never your password.
 - yt-dlp updates itself once a day, because sites change often.
 
 ## Known limits
 
-- Keep the app's screen open until the download finishes.
-- Videos that need you to be logged in (common on Instagram) don't work yet.
+- Logging in is only supported for Instagram.
 - Android 10 or newer only.
 
 ## How to run it
@@ -30,6 +31,11 @@ An Android app that saves videos from social media using the phone's **Share** b
 | `app/src/main/java/.../MainActivity.kt` | The screen you see. |
 | `app/src/main/java/.../SharedLink.kt` | Finds the link in shared text and works out which site it's from. |
 | `app/src/main/java/.../Downloader.kt` | Downloads the video with yt-dlp and saves it to the gallery. |
-| `app/src/main/java/.../DownloadViewModel.kt` | Keeps track of the download's progress for the screen. |
+| `app/src/main/java/.../DownloadService.kt` | Runs downloads in the background, one at a time. |
+| `app/src/main/java/.../DownloadTracker.kt` | Shares each download's progress between the background service and the screen. |
+| `app/src/main/java/.../DownloadViewModel.kt` | Starts a download and follows its progress for the screen. |
+| `app/src/main/java/.../Notifications.kt` | The "Downloading", "Video saved" and "Couldn't download" notifications. |
+| `app/src/main/java/.../InstagramLogin.kt` | Saves and forgets your Instagram login. |
+| `app/src/main/java/.../InstagramLoginActivity.kt` | Shows Instagram's login page inside the app. |
 | `app/build.gradle.kts` | App settings: ID, version, supported Android versions, libraries. |
 | `gradle/libs.versions.toml` | The list of libraries and their versions. |

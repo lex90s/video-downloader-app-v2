@@ -14,8 +14,8 @@ android {
         applicationId = "com.lex90s.videodownloader"
         minSdk = 29        // Android 10 and newer
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
 
         // The download engine includes separate versions for each kind of phone
         // processor. Only keep the ones we need, so the app stays smaller:
