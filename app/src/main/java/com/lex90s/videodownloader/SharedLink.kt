@@ -49,6 +49,7 @@ object SharedLink {
             isSite(host, "tiktok.com") -> "TikTok"
             isSite(host, "instagram.com") -> "Instagram"
             isSite(host, "x.com") || isSite(host, "twitter.com") -> "X"
+            isSite(host, "tumblr.com") -> "Tumblr"
             else -> null
         }
     }
