@@ -125,10 +125,10 @@ class MainActivity : ComponentActivity() {
 /** Shown when the app is opened from its icon. */
 @Composable
 fun HowToUseScreen() {
-    Text("Video Downloader", style = MaterialTheme.typography.headlineMedium)
+    Text("Video Downloader v2", style = MaterialTheme.typography.headlineMedium)
     Text(
         "To save a video, open it in X, Instagram or TikTok, tap Share, " +
-            "then choose Video Downloader."
+            "then choose Video Downloader v2."
     )
 }
 
@@ -185,7 +185,7 @@ fun SharedLinkScreen(
                 fontWeight = FontWeight.Medium
             )
             Text(
-                "You'll find it in Movies > Video Downloader.",
+                "You'll find it in Movies > Video Downloader v2.",
                 style = MaterialTheme.typography.bodySmall
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

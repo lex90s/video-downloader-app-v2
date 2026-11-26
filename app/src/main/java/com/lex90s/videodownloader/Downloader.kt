@@ -21,7 +21,7 @@ import java.io.File
 object Downloader {
 
     /** Folder inside the phone's "Movies" folder where videos are saved. */
-    private const val GALLERY_FOLDER = "Movies/Video Downloader"
+    private const val GALLERY_FOLDER = "Movies/Video Downloader v2"
 
     /** How often to fetch the newest yt-dlp. Sites change often and break old versions. */
     /** File types that count as videos when we look at what yt-dlp saved. */

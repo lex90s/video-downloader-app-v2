@@ -11,7 +11,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.lex90s.videodownloader"
+        // v2 has its own ID so it can be installed next to the original app.
+        applicationId = "com.lex90s.videodownloader.v2"
         minSdk = 29        // Android 10 and newer
         targetSdk = 36
         versionCode = 3
