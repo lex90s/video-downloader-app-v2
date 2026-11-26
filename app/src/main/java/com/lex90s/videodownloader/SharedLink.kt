@@ -19,17 +19,36 @@ object SharedLink {
         return urlPattern.find(text)?.value?.trimEnd('.', ',', ')', '!', '?')
     }
 
+    /** Returns the website part of [url], e.g. "vm.tiktok.com", or null if there isn't one. */
+    private fun hostOf(url: String): String? =
+        Regex("""^https?://([^/:?#]+)""", RegexOption.IGNORE_CASE)
+            .find(url)?.groupValues?.get(1)?.lowercase()
+
+    /** True if [host] is [domain] itself or one of its sub-sites, e.g. "m.youtube.com". */
+    private fun isSite(host: String, domain: String) = host == domain || host.endsWith(".$domain")
+
+    /**
+     * The app doesn't download from YouTube: Google Play doesn't allow apps that
+     * download YouTube videos. These are all the addresses YouTube links use,
+     * including "m." (phones), "music." (YouTube Music), Shorts, and the short
+     * "youtu.be" links the YouTube app shares.
+     */
+    private val YOUTUBE_DOMAINS = listOf("youtube.com", "youtu.be", "youtube-nocookie.com")
+
+    /** True if [url] is a YouTube link. */
+    fun isYouTube(url: String): Boolean {
+        val host = hostOf(url) ?: return false
+        return YOUTUBE_DOMAINS.any { isSite(host, it) }
+    }
+
     /** Returns a friendly site name for [url], e.g. "TikTok", or null if unknown. */
     fun siteName(url: String): String? {
-        val host = Regex("""^https?://([^/:?#]+)""", RegexOption.IGNORE_CASE)
-            .find(url)?.groupValues?.get(1)?.lowercase() ?: return null
-
-        fun isSite(domain: String) = host == domain || host.endsWith(".$domain")
+        val host = hostOf(url) ?: return null
 
         return when {
-            isSite("tiktok.com") -> "TikTok"
-            isSite("instagram.com") -> "Instagram"
-            isSite("x.com") || isSite("twitter.com") -> "X"
+            isSite(host, "tiktok.com") -> "TikTok"
+            isSite(host, "instagram.com") -> "Instagram"
+            isSite(host, "x.com") || isSite(host, "twitter.com") -> "X"
             else -> null
         }
     }

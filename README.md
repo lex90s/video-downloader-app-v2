@@ -13,6 +13,7 @@ An Android app that saves videos from social media using the phone's **Share** b
 ## Known limits
 
 - Videos only visible to logged-in users can't be downloaded. The app never asks for any account login.
+- YouTube links are refused on purpose (Google Play doesn't allow YouTube downloaders). Sharing one shows a "YouTube isn't supported" message instead.
 - Android 10 or newer only.
 
 ## How to run it

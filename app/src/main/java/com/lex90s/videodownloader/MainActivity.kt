@@ -83,9 +83,12 @@ class MainActivity : ComponentActivity() {
                     ) {
                         if (intent?.action == Intent.ACTION_SEND) {
                             val download: DownloadViewModel = viewModel()
-                            // Start downloading as soon as the screen opens.
+                            // Start downloading as soon as the screen opens,
+                            // unless it's a YouTube link (those aren't allowed).
                             LaunchedEffect(sharedUrl) {
-                                if (sharedUrl != null) download.start(sharedUrl)
+                                if (sharedUrl != null && !SharedLink.isYouTube(sharedUrl)) {
+                                    download.start(sharedUrl)
+                                }
                             }
                             SharedLinkScreen(
                                 url = sharedUrl,
@@ -130,6 +133,21 @@ fun HowToUseScreen() {
         "To save a video, open it in X, Instagram or TikTok, tap Share, " +
             "then choose Video Downloader v2."
     )
+    Text(
+        "YouTube videos can't be downloaded with this app.",
+        style = MaterialTheme.typography.bodySmall
+    )
+}
+
+/** Shown instead of downloading when a YouTube link is shared. */
+@Composable
+fun YouTubeBlockedScreen(onClose: () -> Unit) {
+    Text("YouTube isn't supported", style = MaterialTheme.typography.headlineSmall)
+    Text(
+        "Sorry, this app can't download YouTube videos. " +
+            "Videos from X, Instagram and TikTok still work."
+    )
+    Button(onClick = onClose) { Text("Close") }
 }
 
 /** Shown when a link was shared to the app: the link, then the download's progress. */
@@ -145,6 +163,11 @@ fun SharedLinkScreen(
         Text("No link found", style = MaterialTheme.typography.headlineSmall)
         Text("The shared item didn't contain a web link. Try sharing the video's link instead.")
         Button(onClick = onClose) { Text("Close") }
+        return
+    }
+
+    if (SharedLink.isYouTube(url)) {
+        YouTubeBlockedScreen(onClose)
         return
     }
 
