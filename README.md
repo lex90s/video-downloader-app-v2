@@ -6,7 +6,7 @@ An Android app that saves videos from social media using the phone's **Share** b
 
 - The app shows up in the Share menu when you share a link from another app.
 - It finds the link in what was shared and shows it, along with the site name (X, Instagram or TikTok).
-- It downloads the video with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and saves it to the gallery, in **Movies > Video Downloader**.
+- It shows the link with a **Download** button. When you press it, the app downloads the video with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and saves it to the gallery, in **Movies > Video Downloader**.
 - Downloads run in the background with a notification, so you can leave the app. Tap the "Video saved" notification to watch.
 - yt-dlp updates itself once a day, because sites change often.
 
