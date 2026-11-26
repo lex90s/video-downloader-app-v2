@@ -8,6 +8,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.launch
 
 /** How far the "Find videos" step has got. */
@@ -102,7 +105,34 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) {
                 FindState.Failed("Something went wrong.", e.toString())
             }
+            fillInDetails()
         }
+    }
+
+    /**
+     * Videos embedded from other sites start without a title or picture.
+     * Fetch them a few at a time and update the list as each one arrives.
+     */
+    private suspend fun fillInDetails() {
+        val several = (find as? FindState.Done)?.result as? FindResult.Several ?: return
+        val missing = several.videos.filter { it.detailsFrom != null }.take(MAX_DETAILS)
+        val fewAtATime = Semaphore(3)
+        coroutineScope {
+            for (video in missing) {
+                launch {
+                    val filled = fewAtATime.withPermit { Downloader.fillInDetails(video) }
+                    val current = (find as? FindState.Done)?.result as? FindResult.Several ?: return@launch
+                    find = FindState.Done(
+                        FindResult.Several(current.videos.map { if (it.item == filled.item) filled else it })
+                    )
+                }
+            }
+        }
+    }
+
+    private companion object {
+        /** Most videos to fetch titles and pictures for, so a huge page doesn't take forever. */
+        const val MAX_DETAILS = 50
     }
 
     /** Ticks or unticks the video at position [item]. */
