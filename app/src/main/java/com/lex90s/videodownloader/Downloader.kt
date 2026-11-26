@@ -136,9 +136,19 @@ object Downloader {
             // Videos embedded from other sites often have no title until opened,
             // so name them by number and site instead, e.g. "Video 3 (Vimeo)".
             val site = entry.textOrNull("ie_key")?.takeIf { it != "Generic" }
-            val title = entry.textOrNull("title")
-                ?: if (site != null) "Video $number ($site)" else "Video $number"
-            found += FoundVideo(item = i + 1, title = title, thumbnail = thumbnailOf(entry))
+            val realTitle = entry.textOrNull("title")
+            val thumbnail = thumbnailOf(entry)
+            // A video embedded from another site is only listed by its address
+            // at first, so its title and picture are fetched afterwards.
+            val needsDetails = entry.textOrNull("_type") == "url" &&
+                (realTitle == null || thumbnail == null)
+            found += FoundVideo(
+                item = i + 1,
+                title = realTitle ?: if (site != null) "Video $number ($site)" else "Video $number",
+                thumbnail = thumbnail,
+                detailsFrom = if (needsDetails) entry.textOrNull("url") else null,
+                hasRealTitle = realTitle != null,
+            )
         }
 
         return when {
@@ -146,6 +156,29 @@ object Downloader {
             found.isEmpty() -> FindResult.NoneFound
             found.size == 1 -> FindResult.One(item = found[0].item, title = found[0].title)
             else -> FindResult.Several(found)
+        }
+    }
+
+    /**
+     * Fetches the real title and preview picture of a video embedded in a page,
+     * from its own address [videoUrl]. Returns [video] with them filled in, or
+     * unchanged if they can't be fetched (the list still works without them).
+     */
+    suspend fun fillInDetails(video: FoundVideo): FoundVideo = withContext(Dispatchers.IO) {
+        val videoUrl = video.detailsFrom ?: return@withContext video
+        try {
+            val request = YoutubeDLRequest(videoUrl).apply {
+                addOption("--dump-single-json")
+                addOption("--no-playlist")
+            }
+            val info = JSONObject(YoutubeDL.getInstance().execute(request).out.orEmpty())
+            video.copy(
+                title = if (video.hasRealTitle) video.title else info.textOrNull("title") ?: video.title,
+                thumbnail = video.thumbnail ?: thumbnailOf(info),
+                detailsFrom = null,
+            )
+        } catch (e: Exception) {
+            video.copy(detailsFrom = null)
         }
     }
 
@@ -393,5 +426,16 @@ sealed interface FindResult {
     data object OnlyYouTube : FindResult
 }
 
-/** A video found on a page: its position on the page, its title and its preview picture. */
-data class FoundVideo(val item: Int, val title: String, val thumbnail: String?)
+/**
+ * A video found on a page: its position on the page, its title and its preview
+ * picture. [detailsFrom] is the address to fetch the real title and picture
+ * from, while they're still missing. [hasRealTitle] is false while [title] is
+ * a stand-in like "Video 2 (Vimeo)".
+ */
+data class FoundVideo(
+    val item: Int,
+    val title: String,
+    val thumbnail: String?,
+    val detailsFrom: String? = null,
+    val hasRealTitle: Boolean = true,
+)
