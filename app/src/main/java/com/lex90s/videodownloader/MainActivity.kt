@@ -29,7 +29,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +46,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * It opens in two ways:
  *  1. You tap the app icon: we show short instructions.
  *  2. You choose "Video Downloader" in another app's Share menu: Android hands
- *     us the shared text, we find the link in it, and download the video.
+ *     us the shared text, we find the link in it and show it with a Download
+ *     button. Nothing is downloaded until you press that button.
  */
 class MainActivity : ComponentActivity() {
 
@@ -83,16 +83,11 @@ class MainActivity : ComponentActivity() {
                     ) {
                         if (intent?.action == Intent.ACTION_SEND) {
                             val download: DownloadViewModel = viewModel()
-                            // Start downloading as soon as the screen opens,
-                            // unless it's a YouTube link (those aren't allowed).
-                            LaunchedEffect(sharedUrl) {
-                                if (sharedUrl != null && !SharedLink.isYouTube(sharedUrl)) {
-                                    download.start(sharedUrl)
-                                }
-                            }
+                            // The download only starts when you press Download.
                             SharedLinkScreen(
                                 url = sharedUrl,
                                 state = download.state,
+                                onDownload = { if (sharedUrl != null) download.start(sharedUrl) },
                                 onRetry = { if (sharedUrl != null) download.retry(sharedUrl) },
                                 onOpenVideo = { video -> openVideo(video) },
                                 onClose = { finish() },
@@ -146,11 +141,15 @@ fun YouTubeBlockedScreen(onClose: () -> Unit) {
     Button(onClick = onClose) { Text("Close") }
 }
 
-/** Shown when a link was shared to the app: the link, then the download's progress. */
+/**
+ * Shown when a link was shared to the app: the link and a Download button,
+ * then the download's progress once you press it.
+ */
 @Composable
 fun SharedLinkScreen(
     url: String?,
     state: DownloadState?,
+    onDownload: () -> Unit,
     onRetry: () -> Unit,
     onOpenVideo: (SavedVideo) -> Unit,
     onClose: () -> Unit,
@@ -175,7 +174,13 @@ fun SharedLinkScreen(
     Text(url, style = MaterialTheme.typography.bodySmall)
 
     when (state) {
-        null -> {}
+        // Nothing downloaded yet: wait for you to press Download.
+        null -> {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = onDownload) { Text("Download") }
+                OutlinedButton(onClick = onClose) { Text("Close") }
+            }
+        }
 
         is DownloadState.Working -> {
             Text(state.status, fontWeight = FontWeight.Medium)
@@ -244,7 +249,8 @@ fun SharedLinkPreview() {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             SharedLinkScreen(
                 url = "https://vm.tiktok.com/abc123/",
-                state = DownloadState.Working("Downloading…", 42f),
+                state = null,
+                onDownload = {},
                 onRetry = {},
                 onOpenVideo = {},
                 onClose = {},
