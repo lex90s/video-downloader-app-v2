@@ -8,21 +8,35 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,28 +46,45 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
 
 /**
  * The app's main screen.
  *
  * It opens in two ways:
- *  1. You tap the app icon: we show short instructions.
- *  2. You choose "Video Downloader" in another app's Share menu: Android hands
- *     us the shared text, we find the link in it and show it with a Download
- *     button. Nothing is downloaded until you press that button.
+ *  1. You tap the app icon: you can paste a link to any web page and press
+ *     "Find videos".
+ *  2. You choose "Video Downloader v2" in another app's Share menu: Android
+ *     hands us the shared text and we find the link in it.
+ *
+ * Either way, the app then looks at the page (the "Find videos" step):
+ *  - one video: you get a Download button,
+ *  - several: you get a list with tick boxes and download only the ticked ones,
+ *  - none: you're told so.
+ * Nothing is downloaded until you press Download.
  */
 class MainActivity : ComponentActivity() {
 
     /** Asks Android to let the app show notifications (Android 13 and newer). */
     private val askForNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* either answer is fine */ }
+
+    /** Keeps the link, what was found on it, and the downloads, even if the phone is turned. */
+    private val links: DownloadViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,7 +97,9 @@ class MainActivity : ComponentActivity() {
             askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
+        val fromShare = intent?.action == Intent.ACTION_SEND
         val sharedUrl = readSharedUrl(intent)
+        if (sharedUrl != null) links.open(sharedUrl)
 
         setContent {
             // Follow the phone's light/dark setting, so the clock and battery
@@ -81,19 +114,18 @@ class MainActivity : ComponentActivity() {
                             .padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        if (intent?.action == Intent.ACTION_SEND) {
-                            val download: DownloadViewModel = viewModel()
-                            // The download only starts when you press Download.
-                            SharedLinkScreen(
-                                url = sharedUrl,
-                                state = download.state,
-                                onDownload = { if (sharedUrl != null) download.start(sharedUrl) },
-                                onRetry = { if (sharedUrl != null) download.retry(sharedUrl) },
+                        // Opened from the app icon: the phone's Back button
+                        // returns from a link to the home screen.
+                        BackHandler(enabled = !fromShare && links.url != null) { links.close() }
+
+                        when {
+                            fromShare && sharedUrl == null -> NoLinkScreen(onClose = { finish() })
+                            links.url == null -> HomeScreen(onFind = { links.open(it) })
+                            else -> LinkScreen(
+                                links = links,
                                 onOpenVideo = { video -> openVideo(video) },
-                                onClose = { finish() },
+                                onClose = { if (fromShare) finish() else links.close() },
                             )
-                        } else {
-                            HowToUseScreen()
                         }
                     }
                 }
@@ -120,49 +152,87 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Shown when the app is opened from its icon. */
+/** Shown when the app is opened from its icon: how to use it, and a box to paste a link. */
 @Composable
-fun HowToUseScreen() {
+fun HomeScreen(onFind: (String) -> Unit) {
+    var typed by rememberSaveable { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val clipboard = LocalClipboardManager.current
+
+    fun find() {
+        val link = SharedLink.fromTyped(typed)
+        if (link == null) {
+            problem = "That doesn't look like a web link. It should start with https://"
+        } else {
+            onFind(link)
+        }
+    }
+
     Text("Video Downloader v2", style = MaterialTheme.typography.headlineMedium)
     Text(
         "To save a video, open it in X, Instagram or TikTok, tap Share, " +
             "then choose Video Downloader v2."
     )
+    Text("Or paste a link to any web page", style = MaterialTheme.typography.titleMedium)
+    val shownProblem = problem
+    OutlinedTextField(
+        value = typed,
+        onValueChange = { typed = it; problem = null },
+        label = { Text("Web page link") },
+        placeholder = { Text("https://…") },
+        singleLine = true,
+        isError = shownProblem != null,
+        supportingText = if (shownProblem != null) {
+            { Text(shownProblem) }
+        } else {
+            null
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { find() }),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(onClick = {
+            clipboard.getText()?.text?.let { typed = it.trim(); problem = null }
+        }) { Text("Paste") }
+        Button(onClick = { find() }, enabled = typed.isNotBlank()) { Text("Find videos") }
+    }
 }
 
-/** Shown instead of downloading when a YouTube link is shared. */
+/** Shown when something without a web link was shared to the app. */
 @Composable
-fun YouTubeBlockedScreen(onClose: () -> Unit) {
+fun NoLinkScreen(onClose: () -> Unit) {
+    Text("No link found", style = MaterialTheme.typography.headlineSmall)
+    Text("The shared item didn't contain a web link. Try sharing the video's link instead.")
+    Button(onClick = onClose) { Text("Close") }
+}
+
+/** Shown instead of downloading when only YouTube videos were found. */
+@Composable
+fun YouTubeBlockedScreen(message: String, onClose: () -> Unit) {
     Text("YouTube isn't supported", style = MaterialTheme.typography.headlineSmall)
-    Text(
-        "Sorry, this app can't download YouTube videos. " +
-            "Videos from X, Instagram and TikTok still work."
-    )
+    Text(message)
     Button(onClick = onClose) { Text("Close") }
 }
 
 /**
- * Shown when a link was shared to the app: the link and a Download button,
- * then the download's progress once you press it.
+ * Shown for a shared or pasted link: first "Looking for videos…", then what
+ * was found, then the progress of the downloads you chose.
  */
 @Composable
-fun SharedLinkScreen(
-    url: String?,
-    state: DownloadState?,
-    onDownload: () -> Unit,
-    onRetry: () -> Unit,
+fun ColumnScope.LinkScreen(
+    links: DownloadViewModel,
     onOpenVideo: (SavedVideo) -> Unit,
     onClose: () -> Unit,
 ) {
-    if (url == null) {
-        Text("No link found", style = MaterialTheme.typography.headlineSmall)
-        Text("The shared item didn't contain a web link. Try sharing the video's link instead.")
-        Button(onClick = onClose) { Text("Close") }
-        return
-    }
+    val url = links.url ?: return
 
     if (SharedLink.isYouTube(url)) {
-        YouTubeBlockedScreen(onClose)
+        YouTubeBlockedScreen(
+            "Sorry, this app can't download YouTube videos. " +
+                "Videos from X, Instagram and TikTok still work.",
+            onClose,
+        )
         return
     }
 
@@ -171,17 +241,167 @@ fun SharedLinkScreen(
         if (site != null) "Got ${SharedLink.withArticle(site)} link" else "Got a link",
         style = MaterialTheme.typography.headlineSmall
     )
-    Text(url, style = MaterialTheme.typography.bodySmall)
+    Text(url, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
 
-    when (state) {
-        // Nothing downloaded yet: wait for you to press Download.
-        null -> {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onDownload) { Text("Download") }
-                OutlinedButton(onClick = onClose) { Text("Close") }
-            }
+    when (val find = links.find) {
+        null, FindState.Looking -> {
+            Text("Looking for videos on this page…", fontWeight = FontWeight.Medium)
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            OutlinedButton(onClick = onClose) { Text("Close") }
         }
 
+        is FindState.Failed -> {
+            Text("Couldn't look at this page", fontWeight = FontWeight.Medium)
+            Text(find.message, color = MaterialTheme.colorScheme.error)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = { links.findVideos() }) { Text("Try again") }
+                OutlinedButton(onClick = onClose) { Text("Close") }
+            }
+            TechnicalDetails(find.details)
+        }
+
+        is FindState.Done -> when (val result = find.result) {
+            FindResult.OnlyYouTube -> YouTubeBlockedScreen(
+                "The only videos on this page are YouTube videos, which this app can't download.",
+                onClose,
+            )
+
+            FindResult.NoneFound -> {
+                Text("No videos found on this page", fontWeight = FontWeight.Medium)
+                Text(
+                    "Some pages load their videos in ways the app can't see. If you " +
+                        "can open the video on its own page, try that page's link instead.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(onClick = onClose) { Text("Close") }
+            }
+
+            is FindResult.One -> {
+                val chosen = links.chosen.firstOrNull()
+                if (chosen == null) {
+                    if (result.title != null) Text(result.title, fontWeight = FontWeight.Medium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(onClick = { links.downloadOne(result.item, result.title) }) {
+                            Text("Download")
+                        }
+                        OutlinedButton(onClick = onClose) { Text("Close") }
+                    }
+                } else {
+                    OneDownloadProgress(
+                        state = links.stateOf(chosen.downloadId),
+                        onRetry = { links.retryFailed() },
+                        onOpenVideo = onOpenVideo,
+                        onClose = onClose,
+                    )
+                }
+            }
+
+            is FindResult.Several -> {
+                if (links.chosen.isEmpty()) {
+                    PickVideos(
+                        videos = result.videos,
+                        ticked = links.ticked,
+                        onToggle = { links.toggle(it) },
+                        onToggleAll = { links.toggleAll(result.videos) },
+                        onDownload = { links.downloadTicked(result.videos) },
+                        onClose = onClose,
+                    )
+                } else {
+                    SeveralDownloadsProgress(
+                        links = links,
+                        onOpenVideo = onOpenVideo,
+                        onClose = onClose,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The list of videos found on a page, each with a tick box, title and preview picture. */
+@Composable
+fun ColumnScope.PickVideos(
+    videos: List<FoundVideo>,
+    ticked: Set<Int>,
+    onToggle: (Int) -> Unit,
+    onToggleAll: () -> Unit,
+    onDownload: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Text("Found ${videos.size} videos. Tick the ones you want.", fontWeight = FontWeight.Medium)
+
+    val allTicked = videos.all { it.item in ticked }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggleAll),
+    ) {
+        Checkbox(checked = allTicked, onCheckedChange = { onToggleAll() })
+        Text("Select all")
+    }
+
+    // The list scrolls if it doesn't fit on the screen.
+    LazyColumn(
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(videos, key = { it.item }) { video ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().clickable { onToggle(video.item) },
+            ) {
+                Checkbox(checked = video.item in ticked, onCheckedChange = { onToggle(video.item) })
+                Thumbnail(video.thumbnail)
+                Text(video.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+
+    val count = ticked.size
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button(onClick = onDownload, enabled = count > 0) {
+            Text(
+                when (count) {
+                    0 -> "Download"
+                    1 -> "Download 1 video"
+                    else -> "Download $count videos"
+                }
+            )
+        }
+        OutlinedButton(onClick = onClose) { Text("Close") }
+    }
+}
+
+/** A found video's preview picture, or a plain box with ▶ if the page didn't give one. */
+@Composable
+fun Thumbnail(address: String?) {
+    val shape = Modifier
+        .size(width = 96.dp, height = 54.dp)
+        .clip(RoundedCornerShape(6.dp))
+        .background(MaterialTheme.colorScheme.surfaceVariant)
+    if (address == null) {
+        Box(shape, contentAlignment = Alignment.Center) {
+            Text("▶", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    } else {
+        AsyncImage(
+            model = address,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = shape,
+        )
+    }
+}
+
+/** Progress of a single download, then "Saved" or what went wrong. */
+@Composable
+fun OneDownloadProgress(
+    state: DownloadState,
+    onRetry: () -> Unit,
+    onOpenVideo: (SavedVideo) -> Unit,
+    onClose: () -> Unit,
+) {
+    when (state) {
         is DownloadState.Working -> {
             Text(state.status, fontWeight = FontWeight.Medium)
             if (state.percent != null) {
@@ -194,11 +414,7 @@ fun SharedLinkScreen(
                 // A moving bar for when we don't know how long it will take yet.
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-            Text(
-                "You can close this screen. The download carries on in the " +
-                    "background, and a notification tells you when it's saved.",
-                style = MaterialTheme.typography.bodySmall
-            )
+            CanLeaveNote()
             OutlinedButton(onClick = onClose) { Text("Close") }
         }
 
@@ -225,34 +441,127 @@ fun SharedLinkScreen(
                 Button(onClick = onRetry) { Text("Try again") }
                 OutlinedButton(onClick = onClose) { Text("Close") }
             }
-            // The exact error from yt-dlp, hidden until you tap. Useful for
-            // working out what went wrong.
-            if (state.details.isNotBlank()) {
-                var showDetails by remember { mutableStateOf(false) }
-                TextButton(onClick = { showDetails = !showDetails }) {
-                    Text(if (showDetails) "Hide details" else "Show details")
-                }
-                if (showDetails) {
-                    SelectionContainer {
-                        Text(state.details, style = MaterialTheme.typography.bodySmall)
+            TechnicalDetails(state.details)
+        }
+    }
+}
+
+/** Progress of several downloads from one page, one line per video. */
+@Composable
+fun ColumnScope.SeveralDownloadsProgress(
+    links: DownloadViewModel,
+    onOpenVideo: (SavedVideo) -> Unit,
+    onClose: () -> Unit,
+) {
+    val states = links.chosen.map { links.stateOf(it.downloadId) }
+    val saved = states.count { it is DownloadState.Finished }
+    val failed = states.count { it is DownloadState.Failed }
+    val total = states.size
+    val allDone = saved + failed == total
+
+    Text(
+        when {
+            !allDone -> "Downloading $total videos, one after another ($saved of $total saved)"
+            failed == 0 -> "Saved all $total videos to your gallery ✓"
+            else -> "Saved $saved of $total videos. $failed couldn't be downloaded."
+        },
+        fontWeight = FontWeight.Medium
+    )
+    if (allDone) {
+        Text(
+            "You'll find them in Movies > Video Downloader v2.",
+            style = MaterialTheme.typography.bodySmall
+        )
+    } else {
+        CanLeaveNote()
+    }
+
+    LazyColumn(
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(links.chosen, key = { it.downloadId }) { video ->
+            val state = links.stateOf(video.downloadId)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(video.title ?: "Video", maxLines = 2, overflow = TextOverflow.Ellipsis)
+                when (state) {
+                    is DownloadState.Working -> {
+                        Text(
+                            if (state.percent != null) "${state.status} ${state.percent.toInt()}%"
+                            else state.status,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (state.percent != null) {
+                            LinearProgressIndicator(
+                                progress = { state.percent / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
+                    is DownloadState.Finished -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Saved ✓", style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { onOpenVideo(state.videos.first()) }) { Text("Watch") }
+                    }
+                    is DownloadState.Failed -> Text(
+                        state.message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
+        }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (allDone && failed > 0) {
+            Button(onClick = { links.retryFailed() }) { Text("Try failed ones again") }
+        }
+        OutlinedButton(onClick = onClose) { Text("Close") }
+    }
+}
+
+/** Reminds you the download carries on if you leave. */
+@Composable
+fun CanLeaveNote() {
+    Text(
+        "You can close this screen. Downloads carry on in the background, " +
+            "and a notification tells you when each one is saved.",
+        style = MaterialTheme.typography.bodySmall
+    )
+}
+
+/**
+ * The exact error from yt-dlp, hidden until you tap. Useful for working out
+ * what went wrong.
+ */
+@Composable
+fun TechnicalDetails(details: String) {
+    if (details.isBlank()) return
+    var showDetails by remember { mutableStateOf(false) }
+    TextButton(onClick = { showDetails = !showDetails }) {
+        Text(if (showDetails) "Hide details" else "Show details")
+    }
+    if (showDetails) {
+        SelectionContainer {
+            Text(details, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
 
 @Preview(showBackground = true)
 @Composable
-fun SharedLinkPreview() {
+fun PickVideosPreview() {
     MaterialTheme {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            SharedLinkScreen(
-                url = "https://vm.tiktok.com/abc123/",
-                state = null,
+            PickVideos(
+                videos = listOf(
+                    FoundVideo(1, "Cat jumps into a box", null),
+                    FoundVideo(2, "Video 2 (Vimeo)", null),
+                ),
+                ticked = setOf(1),
+                onToggle = {},
+                onToggleAll = {},
                 onDownload = {},
-                onRetry = {},
-                onOpenVideo = {},
                 onClose = {},
             )
         }

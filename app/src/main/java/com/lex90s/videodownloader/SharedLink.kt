@@ -19,6 +19,19 @@ object SharedLink {
         return urlPattern.find(text)?.value?.trimEnd('.', ',', ')', '!', '?')
     }
 
+    /**
+     * Returns the link in what you typed or pasted into the home screen's box,
+     * or null if it doesn't look like one. "example.com/page" (without
+     * https://) counts as a link too.
+     */
+    fun fromTyped(text: String): String? {
+        findUrl(text)?.let { return it }
+        val trimmed = text.trim()
+        val looksLikeAddress = trimmed.isNotEmpty() && ' ' !in trimmed &&
+            Regex("""^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$""", RegexOption.IGNORE_CASE).matches(trimmed)
+        return if (looksLikeAddress) "https://$trimmed" else null
+    }
+
     /** Returns the website part of [url], e.g. "vm.tiktok.com", or null if there isn't one. */
     private fun hostOf(url: String): String? =
         Regex("""^https?://([^/:?#]+)""", RegexOption.IGNORE_CASE)

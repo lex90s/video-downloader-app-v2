@@ -7,6 +7,8 @@ An Android app that saves videos from social media using the phone's **Share** b
 - The app shows up in the Share menu when you share a link from another app.
 - It finds the link in what was shared and shows it, along with the site name (X, Instagram or TikTok).
 - It shows the link with a **Download** button. When you press it, the app downloads the video with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and saves it to the gallery, in **Movies > Video Downloader**.
+- You can also open the app and paste a link to any web page, then press **Find videos**. Shared links that aren't from X, Instagram, TikTok or Tumblr go through the same step.
+- **Find videos** looks at the page first. One video: you get a **Download** button. Several: you get a list with a tick box, title and preview picture for each, plus **Select all**, and only the ticked ones download, one after another. None: the app says "No videos found on this page".
 - Downloads run in the background with a notification, so you can leave the app. Tap the "Video saved" notification to watch.
 - yt-dlp updates itself once a day, because sites change often.
 
@@ -14,6 +16,7 @@ An Android app that saves videos from social media using the phone's **Share** b
 
 - Videos only visible to logged-in users can't be downloaded. The app never asks for any account login.
 - YouTube links are refused on purpose (Google Play doesn't allow YouTube downloaders). Sharing one shows a "YouTube isn't supported" message instead.
+- Some web pages load their videos with scripts that yt-dlp can't see. Those show "No videos found on this page".
 - Android 10 or newer only.
 
 ## How to run it
@@ -30,10 +33,10 @@ An Android app that saves videos from social media using the phone's **Share** b
 | `app/src/main/AndroidManifest.xml` | Tells Android the app's name and icon, and that it accepts shared links. |
 | `app/src/main/java/.../MainActivity.kt` | The screen you see. |
 | `app/src/main/java/.../SharedLink.kt` | Finds the link in shared text and works out which site it's from. |
-| `app/src/main/java/.../Downloader.kt` | Downloads the video with yt-dlp and saves it to the gallery. |
+| `app/src/main/java/.../Downloader.kt` | Lists the videos on a page, downloads them with yt-dlp and saves them to the gallery. |
 | `app/src/main/java/.../DownloadService.kt` | Runs downloads in the background, one at a time. |
 | `app/src/main/java/.../DownloadTracker.kt` | Shares each download's progress between the background service and the screen. |
-| `app/src/main/java/.../DownloadViewModel.kt` | Starts a download and follows its progress for the screen. |
+| `app/src/main/java/.../DownloadViewModel.kt` | Finds the videos on a link, starts the chosen downloads and follows their progress for the screen. |
 | `app/src/main/java/.../Notifications.kt` | The "Downloading", "Video saved" and "Couldn't download" notifications. |
 | `app/build.gradle.kts` | App settings: ID, version, supported Android versions, libraries. |
 | `gradle/libs.versions.toml` | The list of libraries and their versions. |
