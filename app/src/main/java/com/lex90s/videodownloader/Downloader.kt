@@ -7,7 +7,9 @@ import android.provider.MediaStore
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -219,6 +221,9 @@ object Downloader {
      * exact size, the closest smaller one is used, or if there's no smaller
      * one, the smallest it has.
      *
+     * [processId] is a name for the running yt-dlp, so [stop] can stop it
+     * when you press Cancel. A cancelled download throws CancellationException.
+     *
      * [onStatus] is called with a short message about what's happening.
      * [onProgress] is called with a number from 0 to 100 while downloading.
      * Returns the saved videos (usually one, but a post can hold several).
@@ -229,6 +234,7 @@ object Downloader {
         url: String,
         item: Int? = null,
         quality: Quality = Quality.BEST,
+        processId: String? = null,
         onStatus: (String) -> Unit,
         onProgress: (Float) -> Unit,
     ): List<SavedVideo> = withContext(Dispatchers.IO) {
@@ -266,6 +272,8 @@ object Downloader {
             var engineError: Exception? = null
             var engineOutput = ""
             links.forEachIndexed { index, link ->
+                // Stop here if Cancel was pressed (a Tumblr post can hold several videos).
+                ensureActive()
                 // Videos found in a Tumblr post are plain files with meaningless
                 // names, so we name them after the blog and post instead.
                 val fileName = if (tumblrPost != null) {
@@ -279,7 +287,7 @@ object Downloader {
                         link, workFolder, fileName,
                         isTumblr = tumblrPost != null, item = item, quality = quality,
                     )
-                    val response = YoutubeDL.getInstance().execute(request, null) { progress, _, _ ->
+                    val response = YoutubeDL.getInstance().execute(request, processId) { progress, _, _ ->
                         if (progress > 0f) {
                             onStatus("Downloading…")
                             onProgress(progress)
@@ -290,6 +298,10 @@ object Downloader {
                     engineError = e
                 }
             }
+
+            // Cancel was pressed. yt-dlp was stopped part way, so don't treat
+            // that as an error, and don't put a half-finished video in the gallery.
+            ensureActive()
 
             val videoFiles = workFolder.listFiles()
                 ?.filter { it.isFile && it.extension.lowercase() in VIDEO_EXTENSIONS }
@@ -304,10 +316,26 @@ object Downloader {
 
             onStatus("Saving to your gallery…")
             videoFiles.map { saveToGallery(context, it) }
+        } catch (e: CancellationException) {
+            // Cancelled on purpose, so it's not an error to explain.
+            throw e
         } catch (e: Exception) {
             throw DownloadException(friendlyError(e, url), technicalDetails = e.message.orEmpty())
         } finally {
+            // Also throws away the unfinished file of a cancelled download.
             workFolder.deleteRecursively()
+        }
+    }
+
+    /**
+     * Stops the yt-dlp started with [processId], for the Cancel button.
+     * Does nothing if it isn't running (for example, it's still waiting its turn).
+     */
+    fun stop(processId: String) {
+        try {
+            YoutubeDL.getInstance().destroyProcessById(processId)
+        } catch (e: Exception) {
+            // Already stopped. Nothing to do.
         }
     }
 

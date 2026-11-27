@@ -79,7 +79,10 @@ import coil.compose.AsyncImage
  *  - one video: you get a Download button,
  *  - several: you get a list with tick boxes and download only the ticked ones,
  *  - none: you're told so.
- * Nothing is downloaded until you press Download.
+ * Nothing is downloaded until you press Download. While it downloads, you
+ * can cancel it.
+ *
+ * There's no Close button: the phone's Home or Back button leaves the app.
  */
 class MainActivity : ComponentActivity() {
 
@@ -123,12 +126,11 @@ class MainActivity : ComponentActivity() {
                         BackHandler(enabled = !fromShare && links.url != null) { links.close() }
 
                         when {
-                            fromShare && sharedUrl == null -> NoLinkScreen(onClose = { finish() })
+                            fromShare && sharedUrl == null -> NoLinkScreen()
                             links.url == null -> HomeScreen(onFind = { links.open(it) })
                             else -> LinkScreen(
                                 links = links,
                                 onOpenVideo = { video -> openVideo(video) },
-                                onClose = { if (fromShare) finish() else links.close() },
                             )
                         }
                     }
@@ -205,18 +207,16 @@ fun HomeScreen(onFind: (String) -> Unit) {
 
 /** Shown when something without a web link was shared to the app. */
 @Composable
-fun NoLinkScreen(onClose: () -> Unit) {
+fun NoLinkScreen() {
     Text("No link found", style = MaterialTheme.typography.headlineSmall)
     Text("The shared item didn't contain a web link. Try sharing the video's link instead.")
-    Button(onClick = onClose) { Text("Close") }
 }
 
 /** Shown instead of downloading when only YouTube videos were found. */
 @Composable
-fun YouTubeBlockedScreen(message: String, onClose: () -> Unit) {
+fun YouTubeBlockedScreen(message: String) {
     Text("YouTube isn't supported", style = MaterialTheme.typography.headlineSmall)
     Text(message)
-    Button(onClick = onClose) { Text("Close") }
 }
 
 /**
@@ -227,7 +227,6 @@ fun YouTubeBlockedScreen(message: String, onClose: () -> Unit) {
 fun ColumnScope.LinkScreen(
     links: DownloadViewModel,
     onOpenVideo: (SavedVideo) -> Unit,
-    onClose: () -> Unit,
 ) {
     val url = links.url ?: return
 
@@ -235,7 +234,6 @@ fun ColumnScope.LinkScreen(
         YouTubeBlockedScreen(
             "Sorry, this app can't download YouTube videos. " +
                 "Videos from X, Instagram and TikTok still work.",
-            onClose,
         )
         return
     }
@@ -251,23 +249,18 @@ fun ColumnScope.LinkScreen(
         null, FindState.Looking -> {
             Text("Looking for videos on this page…", fontWeight = FontWeight.Medium)
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            OutlinedButton(onClick = onClose) { Text("Close") }
         }
 
         is FindState.Failed -> {
             Text("Couldn't look at this page", fontWeight = FontWeight.Medium)
             Text(find.message, color = MaterialTheme.colorScheme.error)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { links.findVideos() }) { Text("Try again") }
-                OutlinedButton(onClick = onClose) { Text("Close") }
-            }
+            Button(onClick = { links.findVideos() }) { Text("Try again") }
             TechnicalDetails(find.details)
         }
 
         is FindState.Done -> when (val result = find.result) {
             FindResult.OnlyYouTube -> YouTubeBlockedScreen(
                 "The only videos on this page are YouTube videos, which this app can't download.",
-                onClose,
             )
 
             FindResult.NoneFound -> {
@@ -277,7 +270,6 @@ fun ColumnScope.LinkScreen(
                         "can open the video on its own page, try that page's link instead.",
                     style = MaterialTheme.typography.bodySmall
                 )
-                OutlinedButton(onClick = onClose) { Text("Close") }
             }
 
             is FindResult.One -> {
@@ -285,18 +277,15 @@ fun ColumnScope.LinkScreen(
                 if (chosen == null) {
                     if (result.title != null) Text(result.title, fontWeight = FontWeight.Medium)
                     QualityPicker(links.quality, onChoose = { links.chooseQuality(it) })
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { links.downloadOne(result.item, result.title) }) {
-                            Text("Download")
-                        }
-                        OutlinedButton(onClick = onClose) { Text("Close") }
+                    Button(onClick = { links.downloadOne(result.item, result.title) }) {
+                        Text("Download")
                     }
                 } else {
                     OneDownloadProgress(
                         state = links.stateOf(chosen.downloadId),
+                        onCancel = { links.cancel(chosen) },
                         onRetry = { links.retryFailed() },
                         onOpenVideo = onOpenVideo,
-                        onClose = onClose,
                     )
                 }
             }
@@ -311,13 +300,11 @@ fun ColumnScope.LinkScreen(
                         quality = links.quality,
                         onChooseQuality = { links.chooseQuality(it) },
                         onDownload = { links.downloadTicked(result.videos) },
-                        onClose = onClose,
                     )
                 } else {
                     SeveralDownloadsProgress(
                         links = links,
                         onOpenVideo = onOpenVideo,
-                        onClose = onClose,
                     )
                 }
             }
@@ -335,7 +322,6 @@ fun ColumnScope.PickVideos(
     quality: Quality,
     onChooseQuality: (Quality) -> Unit,
     onDownload: () -> Unit,
-    onClose: () -> Unit,
 ) {
     Text("Found ${videos.size} videos. Tick the ones you want.", fontWeight = FontWeight.Medium)
 
@@ -369,17 +355,14 @@ fun ColumnScope.PickVideos(
     QualityPicker(quality, onChoose = onChooseQuality)
 
     val count = ticked.size
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(onClick = onDownload, enabled = count > 0) {
-            Text(
-                when (count) {
-                    0 -> "Download"
-                    1 -> "Download 1 video"
-                    else -> "Download $count videos"
-                }
-            )
-        }
-        OutlinedButton(onClick = onClose) { Text("Close") }
+    Button(onClick = onDownload, enabled = count > 0) {
+        Text(
+            when (count) {
+                0 -> "Download"
+                1 -> "Download 1 video"
+                else -> "Download $count videos"
+            }
+        )
     }
 }
 
@@ -437,13 +420,13 @@ fun Thumbnail(address: String?) {
     }
 }
 
-/** Progress of a single download, then "Saved" or what went wrong. */
+/** Progress of a single download with a Cancel button, then "Saved" or what went wrong. */
 @Composable
 fun OneDownloadProgress(
     state: DownloadState,
+    onCancel: () -> Unit,
     onRetry: () -> Unit,
     onOpenVideo: (SavedVideo) -> Unit,
-    onClose: () -> Unit,
 ) {
     when (state) {
         is DownloadState.Working -> {
@@ -459,7 +442,7 @@ fun OneDownloadProgress(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             CanLeaveNote()
-            OutlinedButton(onClick = onClose) { Text("Close") }
+            OutlinedButton(onClick = onCancel) { Text("Cancel download") }
         }
 
         is DownloadState.Finished -> {
@@ -472,20 +455,23 @@ fun OneDownloadProgress(
                 "You'll find it in Movies > Video Downloader v2.",
                 style = MaterialTheme.typography.bodySmall
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { onOpenVideo(state.videos.first()) }) { Text("Watch it") }
-                OutlinedButton(onClick = onClose) { Text("Close") }
-            }
+            Button(onClick = { onOpenVideo(state.videos.first()) }) { Text("Watch it") }
         }
 
         is DownloadState.Failed -> {
             Text("Couldn't download this video", fontWeight = FontWeight.Medium)
             Text(state.message, color = MaterialTheme.colorScheme.error)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onRetry) { Text("Try again") }
-                OutlinedButton(onClick = onClose) { Text("Close") }
-            }
+            Button(onClick = onRetry) { Text("Try again") }
             TechnicalDetails(state.details)
+        }
+
+        DownloadState.Cancelled -> {
+            Text("Download cancelled", fontWeight = FontWeight.Medium)
+            Text(
+                "Nothing was saved. You can start it again if you change your mind.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Button(onClick = onRetry) { Text("Download again") }
         }
     }
 }
@@ -495,19 +481,23 @@ fun OneDownloadProgress(
 fun ColumnScope.SeveralDownloadsProgress(
     links: DownloadViewModel,
     onOpenVideo: (SavedVideo) -> Unit,
-    onClose: () -> Unit,
 ) {
     val states = links.chosen.map { links.stateOf(it.downloadId) }
     val saved = states.count { it is DownloadState.Finished }
     val failed = states.count { it is DownloadState.Failed }
+    val cancelled = states.count { it is DownloadState.Cancelled }
     val total = states.size
-    val allDone = saved + failed == total
+    val allDone = saved + failed + cancelled == total
 
     Text(
         when {
             !allDone -> "Downloading $total videos, one after another ($saved of $total saved)"
-            failed == 0 -> "Saved all $total videos to your gallery ✓"
-            else -> "Saved $saved of $total videos. $failed couldn't be downloaded."
+            saved == total -> "Saved all $total videos to your gallery ✓"
+            else -> buildString {
+                append("Saved $saved of $total videos.")
+                if (failed > 0) append(" $failed couldn't be downloaded.")
+                if (cancelled > 0) append(" $cancelled cancelled.")
+            }
         },
         fontWeight = FontWeight.Medium
     )
@@ -530,11 +520,15 @@ fun ColumnScope.SeveralDownloadsProgress(
                 Text(video.title ?: "Video", maxLines = 2, overflow = TextOverflow.Ellipsis)
                 when (state) {
                     is DownloadState.Working -> {
-                        Text(
-                            if (state.percent != null) "${state.status} ${state.percent.toInt()}%"
-                            else state.status,
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (state.percent != null) "${state.status} ${state.percent.toInt()}%"
+                                else state.status,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { links.cancel(video) }) { Text("Cancel") }
+                        }
                         if (state.percent != null) {
                             LinearProgressIndicator(
                                 progress = { state.percent / 100f },
@@ -551,16 +545,19 @@ fun ColumnScope.SeveralDownloadsProgress(
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
                     )
+                    DownloadState.Cancelled -> Text("Cancelled", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (allDone && failed > 0) {
-            Button(onClick = { links.retryFailed() }) { Text("Try failed ones again") }
-        }
-        OutlinedButton(onClick = onClose) { Text("Close") }
+    when {
+        // Stops the one downloading now and takes the rest out of the line.
+        !allDone -> OutlinedButton(onClick = { links.cancelAll() }) { Text("Cancel all") }
+        failed > 0 && cancelled > 0 ->
+            Button(onClick = { links.retryFailed() }) { Text("Try failed and cancelled ones again") }
+        failed > 0 -> Button(onClick = { links.retryFailed() }) { Text("Try failed ones again") }
+        cancelled > 0 -> Button(onClick = { links.retryFailed() }) { Text("Download cancelled ones again") }
     }
 }
 
@@ -568,8 +565,9 @@ fun ColumnScope.SeveralDownloadsProgress(
 @Composable
 fun CanLeaveNote() {
     Text(
-        "You can close this screen. Downloads carry on in the background, " +
-            "and a notification tells you when each one is saved.",
+        "You can leave this screen. Downloads carry on in the background, " +
+            "and a notification tells you when each one is saved. You can " +
+            "cancel from the notification too.",
         style = MaterialTheme.typography.bodySmall
     )
 }
@@ -608,7 +606,6 @@ fun PickVideosPreview() {
                 quality = Quality.P720,
                 onChooseQuality = {},
                 onDownload = {},
-                onClose = {},
             )
         }
     }

@@ -11,6 +11,8 @@ sealed interface DownloadState {
     data class Working(val status: String, val percent: Float?) : DownloadState
     data class Finished(val videos: List<SavedVideo>) : DownloadState
     data class Failed(val message: String, val details: String) : DownloadState
+    /** You pressed Cancel, on the screen or in the notification. */
+    data object Cancelled : DownloadState
 }
 
 /**
