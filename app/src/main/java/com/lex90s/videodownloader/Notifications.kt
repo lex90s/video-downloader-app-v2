@@ -40,10 +40,20 @@ object Notifications {
         )
     }
 
-    /** The ongoing notification shown while a download runs. */
-    fun progress(context: Context, status: String, percent: Float?, waiting: Int): Notification {
+    /**
+     * The ongoing notification shown while a download runs. [cancelId] is the
+     * number of the running download, which its Cancel button stops. When other
+     * downloads are [waiting] their turn, a "Cancel all" button is added too.
+     */
+    fun progress(
+        context: Context,
+        status: String,
+        percent: Float?,
+        waiting: Int,
+        cancelId: Int?,
+    ): Notification {
         val text = if (waiting > 0) "$status ($waiting more waiting)" else status
-        return NotificationCompat.Builder(context, PROGRESS_CHANNEL)
+        val builder = NotificationCompat.Builder(context, PROGRESS_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_download)
             .setContentTitle("Downloading video")
             .setContentText(text)
@@ -51,7 +61,23 @@ object Notifications {
             .setOnlyAlertOnce(true)
             .setProgress(100, percent?.toInt() ?: 0, percent == null)
             .setContentIntent(openAppIntent(context))
-            .build()
+        if (cancelId != null) {
+            // Each download gets its own button (numbered by the download), so
+            // an old button can never cancel the wrong download.
+            val cancel = PendingIntent.getService(
+                context, cancelId, DownloadService.cancelIntent(context, cancelId),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            builder.addAction(0, "Cancel", cancel)
+        }
+        if (waiting > 0) {
+            val cancelAll = PendingIntent.getService(
+                context, 0, DownloadService.cancelAllIntent(context),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            builder.addAction(0, "Cancel all", cancelAll)
+        }
+        return builder.build()
     }
 
     /** Tells you a video was saved. Tapping it plays the video. */

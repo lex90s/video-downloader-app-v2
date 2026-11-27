@@ -11,6 +11,8 @@ An Android app that saves videos from social media using the phone's **Share** b
 - **Find videos** looks at the page first. One video: you get a **Download** button. Several: you get a list with a tick box, title and preview picture for each, plus **Select all**, and only the ticked ones download, one after another. None: the app says "No videos found on this page".
 - Before pressing **Download** you can pick a **Quality**: Best, 1080p, 720p, 480p or 360p. Lower ones make smaller files. If the site doesn't have that size, the closest smaller one is used (or the smallest it has). The app remembers your choice for next time. Some posts only come in one size, so the choice makes no difference there.
 - Downloads run in the background with a notification, so you can leave the app. Tap the "Video saved" notification to watch.
+- You can **Cancel** a download once it has started, on the app's screen or with the **Cancel** button in the notification. When several videos are lined up, **Cancel all** stops them all. A cancelled download saves nothing, and **Download again** restarts it.
+- There's no Close button: press your phone's Home or Back button to leave the app. Downloads carry on.
 - yt-dlp updates itself once a day, because sites change often.
 
 ## Known limits

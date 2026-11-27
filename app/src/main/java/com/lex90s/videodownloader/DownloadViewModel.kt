@@ -172,11 +172,22 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Tries the failed downloads again. */
+    /** Cancels the download of [video]. The others carry on. */
+    fun cancel(video: ChosenVideo) {
+        DownloadService.cancel(getApplication(), video.downloadId)
+    }
+
+    /** Cancels every download from this link that hasn't finished yet. */
+    fun cancelAll() {
+        chosen.filter { stateOf(it.downloadId) is DownloadState.Working }.forEach { cancel(it) }
+    }
+
+    /** Tries the failed and cancelled downloads again. */
     fun retryFailed() {
         val link = url ?: return
         chosen = chosen.map { video ->
-            if (stateOf(video.downloadId) is DownloadState.Failed) {
+            val state = stateOf(video.downloadId)
+            if (state is DownloadState.Failed || state is DownloadState.Cancelled) {
                 video.copy(downloadId = DownloadService.start(getApplication(), link, video.item, quality))
             } else {
                 video
