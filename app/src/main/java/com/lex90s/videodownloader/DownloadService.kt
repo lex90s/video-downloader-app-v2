@@ -39,6 +39,7 @@ class DownloadService : Service() {
         val downloadId = intent?.getIntExtra(EXTRA_ID, -1) ?: -1
         // Which video on a page with several, or null for "the link's video".
         val item = intent?.getIntExtra(EXTRA_ITEM, 0)?.takeIf { it > 0 }
+        val quality = Quality.fromName(intent?.getStringExtra(EXTRA_QUALITY))
 
         // Android requires the notification to appear straight away.
         Notifications.createChannels(this)
@@ -57,14 +58,14 @@ class DownloadService : Service() {
         unfinished++
         DownloadTracker.update(downloadId, DownloadState.Working("Waiting…", null))
         scope.launch {
-            oneAtATime.withLock { runDownload(downloadId, url, item) }
+            oneAtATime.withLock { runDownload(downloadId, url, item, quality) }
             unfinished--
             stopIfIdle()
         }
         return START_NOT_STICKY
     }
 
-    private suspend fun runDownload(id: Int, url: String, item: Int?) {
+    private suspend fun runDownload(id: Int, url: String, item: Int?, quality: Quality) {
         var lastShownPercent = -1
         var status = "Getting ready…"
         var percent: Float? = null
@@ -87,6 +88,7 @@ class DownloadService : Service() {
                 context = this,
                 url = url,
                 item = item,
+                quality = quality,
                 onStatus = { status = it; report() },
                 onProgress = { percent = it; report() },
             )
@@ -117,16 +119,19 @@ class DownloadService : Service() {
         private const val EXTRA_URL = "url"
         private const val EXTRA_ID = "download_id"
         private const val EXTRA_ITEM = "item"
+        private const val EXTRA_QUALITY = "quality"
 
         /**
          * Starts downloading [url] in the background. Returns the download's number.
          * [item] picks one video from a page with several (see Downloader.findVideos).
+         * [quality] is how sharp the video should be.
          */
-        fun start(context: Context, url: String, item: Int? = null): Int {
+        fun start(context: Context, url: String, item: Int? = null, quality: Quality = Quality.BEST): Int {
             val id = DownloadTracker.newId()
             val intent = Intent(context, DownloadService::class.java)
                 .putExtra(EXTRA_URL, url)
                 .putExtra(EXTRA_ID, id)
+                .putExtra(EXTRA_QUALITY, quality.name)
             if (item != null) intent.putExtra(EXTRA_ITEM, item)
             ContextCompat.startForegroundService(context, intent)
             return id

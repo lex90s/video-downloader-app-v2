@@ -215,6 +215,10 @@ object Downloader {
      * If [item] is given, [url] is a page with several videos, and only the
      * video at that position (from [findVideos]) is downloaded.
      *
+     * [quality] limits how sharp the video is. If the site doesn't have that
+     * exact size, the closest smaller one is used, or if there's no smaller
+     * one, the smallest it has.
+     *
      * [onStatus] is called with a short message about what's happening.
      * [onProgress] is called with a number from 0 to 100 while downloading.
      * Returns the saved videos (usually one, but a post can hold several).
@@ -224,6 +228,7 @@ object Downloader {
         context: Context,
         url: String,
         item: Int? = null,
+        quality: Quality = Quality.BEST,
         onStatus: (String) -> Unit,
         onProgress: (Float) -> Unit,
     ): List<SavedVideo> = withContext(Dispatchers.IO) {
@@ -271,7 +276,8 @@ object Downloader {
                 }
                 try {
                     val request = newRequest(
-                        link, workFolder, fileName, isTumblr = tumblrPost != null, item = item
+                        link, workFolder, fileName,
+                        isTumblr = tumblrPost != null, item = item, quality = quality,
                     )
                     val response = YoutubeDL.getInstance().execute(request, null) { progress, _, _ ->
                         if (progress > 0f) {
@@ -312,12 +318,19 @@ object Downloader {
         fileName: String,
         isTumblr: Boolean,
         item: Int?,
+        quality: Quality,
     ) =
         YoutubeDLRequest(link).apply {
             // Best quality that plays everywhere (MP4), joining video and
             // sound if the site keeps them separate.
             addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
             addOption("--merge-output-format", "mp4")
+            // A lower quality was chosen: among the versions above, prefer the
+            // sharpest one no bigger than that. If the site has none that small,
+            // yt-dlp takes the smallest it has instead, so the download still works.
+            // ("res" counts the shorter side, so 720p means the same for
+            // upright phone videos as for wide ones.)
+            quality.height?.let { addOption("-S", "res:$it") }
             // Tumblr stores videos as .mov files. Repackage them as .mp4 so every
             // gallery app plays them. This is quick: the picture and sound
             // themselves aren't changed.

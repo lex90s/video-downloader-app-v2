@@ -55,6 +55,10 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
     var progress: Map<Int, DownloadState> by mutableStateOf(emptyMap())
         private set
 
+    /** How sharp the downloads should be. Remembered for next time. */
+    var quality: Quality by mutableStateOf(Quality.remembered(application))
+        private set
+
     private var looking: Job? = null
 
     init {
@@ -146,11 +150,17 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         ticked = if (ticked.containsAll(all)) emptySet() else all
     }
 
+    /** Picks how sharp the next downloads should be. */
+    fun chooseQuality(choice: Quality) {
+        quality = choice
+        Quality.remember(getApplication(), choice)
+    }
+
     /** Downloads the link's only video. [item] is its position on the page, if it's on one. */
     fun downloadOne(item: Int?, title: String?) {
         val link = url ?: return
         if (chosen.isNotEmpty()) return
-        chosen = listOf(ChosenVideo(title, item, DownloadService.start(getApplication(), link, item)))
+        chosen = listOf(ChosenVideo(title, item, DownloadService.start(getApplication(), link, item, quality)))
     }
 
     /** Downloads the ticked videos from [videos], one after another in the background. */
@@ -158,7 +168,7 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         val link = url ?: return
         if (chosen.isNotEmpty()) return
         chosen = videos.filter { it.item in ticked }.map { video ->
-            ChosenVideo(video.title, video.item, DownloadService.start(getApplication(), link, video.item))
+            ChosenVideo(video.title, video.item, DownloadService.start(getApplication(), link, video.item, quality))
         }
     }
 
@@ -167,7 +177,7 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         val link = url ?: return
         chosen = chosen.map { video ->
             if (stateOf(video.downloadId) is DownloadState.Failed) {
-                video.copy(downloadId = DownloadService.start(getApplication(), link, video.item))
+                video.copy(downloadId = DownloadService.start(getApplication(), link, video.item, quality))
             } else {
                 video
             }

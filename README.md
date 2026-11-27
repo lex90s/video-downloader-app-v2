@@ -9,6 +9,7 @@ An Android app that saves videos from social media using the phone's **Share** b
 - It shows the link with a **Download** button. When you press it, the app downloads the video with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and saves it to the gallery, in **Movies > Video Downloader**.
 - You can also open the app and paste a link to any web page, then press **Find videos**. Shared links that aren't from X, Instagram, TikTok or Tumblr go through the same step.
 - **Find videos** looks at the page first. One video: you get a **Download** button. Several: you get a list with a tick box, title and preview picture for each, plus **Select all**, and only the ticked ones download, one after another. None: the app says "No videos found on this page".
+- Before pressing **Download** you can pick a **Quality**: Best, 1080p, 720p, 480p or 360p. Lower ones make smaller files. If the site doesn't have that size, the closest smaller one is used (or the smallest it has). The app remembers your choice for next time. Some posts only come in one size, so the choice makes no difference there.
 - Downloads run in the background with a notification, so you can leave the app. Tap the "Video saved" notification to watch.
 - yt-dlp updates itself once a day, because sites change often.
 
@@ -34,6 +35,7 @@ An Android app that saves videos from social media using the phone's **Share** b
 | `app/src/main/java/.../MainActivity.kt` | The screen you see. |
 | `app/src/main/java/.../SharedLink.kt` | Finds the link in shared text and works out which site it's from. |
 | `app/src/main/java/.../Downloader.kt` | Lists the videos on a page, downloads them with yt-dlp and saves them to the gallery. |
+| `app/src/main/java/.../Quality.kt` | The quality choices (Best, 1080p … 360p) and remembering the last one picked. |
 | `app/src/main/java/.../DownloadService.kt` | Runs downloads in the background, one at a time. |
 | `app/src/main/java/.../DownloadTracker.kt` | Shares each download's progress between the background service and the screen. |
 | `app/src/main/java/.../DownloadViewModel.kt` | Finds the videos on a link, starts the chosen downloads and follows their progress for the screen. |
