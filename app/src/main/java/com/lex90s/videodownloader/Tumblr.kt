@@ -62,13 +62,13 @@ object Tumblr {
     /** Reads the video addresses out of a Tumblr post's web page. */
     internal fun videosInPage(page: String): List<String> {
         val json = pageData.find(page)?.groupValues?.get(1)
-            ?: throw Exception("Couldn't read the Tumblr page.")
+            ?: throw Exception("Couldn't read this page.")
         val postData = JSONObject(json)
             .optJSONObject("PeeprRoute")
             ?.optJSONObject("initialTimeline")
             ?.optJSONArray("objects")
             ?.optJSONObject(0)
-            ?: throw Exception("Couldn't find the post on the Tumblr page.")
+            ?: throw Exception("Couldn't find the post on this page.")
 
         // A post's own content, plus the content of the posts it reblogs.
         val blockLists = mutableListOf<JSONArray>()
@@ -104,8 +104,8 @@ object Tumblr {
             connection.setRequestProperty("User-Agent", BROWSER_USER_AGENT)
             connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
             val status = connection.responseCode
-            if (status == 404) throw Exception("Tumblr says this post doesn't exist (HTTP 404).")
-            if (status !in 200..299) throw Exception("Tumblr answered with HTTP error $status.")
+            if (status == 404) throw Exception("The site says this post doesn't exist (HTTP 404).")
+            if (status !in 200..299) throw Exception("The site answered with HTTP error $status.")
             return connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
             connection.disconnect()
