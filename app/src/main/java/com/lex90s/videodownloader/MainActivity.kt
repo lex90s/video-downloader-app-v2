@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,6 +42,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -280,6 +284,7 @@ fun ColumnScope.LinkScreen(
                 val chosen = links.chosen.firstOrNull()
                 if (chosen == null) {
                     if (result.title != null) Text(result.title, fontWeight = FontWeight.Medium)
+                    QualityPicker(links.quality, onChoose = { links.chooseQuality(it) })
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(onClick = { links.downloadOne(result.item, result.title) }) {
                             Text("Download")
@@ -303,6 +308,8 @@ fun ColumnScope.LinkScreen(
                         ticked = links.ticked,
                         onToggle = { links.toggle(it) },
                         onToggleAll = { links.toggleAll(result.videos) },
+                        quality = links.quality,
+                        onChooseQuality = { links.chooseQuality(it) },
                         onDownload = { links.downloadTicked(result.videos) },
                         onClose = onClose,
                     )
@@ -325,6 +332,8 @@ fun ColumnScope.PickVideos(
     ticked: Set<Int>,
     onToggle: (Int) -> Unit,
     onToggleAll: () -> Unit,
+    quality: Quality,
+    onChooseQuality: (Quality) -> Unit,
     onDownload: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -357,6 +366,8 @@ fun ColumnScope.PickVideos(
         }
     }
 
+    QualityPicker(quality, onChoose = onChooseQuality)
+
     val count = ticked.size
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(onClick = onDownload, enabled = count > 0) {
@@ -369,6 +380,39 @@ fun ColumnScope.PickVideos(
             )
         }
         OutlinedButton(onClick = onClose) { Text("Close") }
+    }
+}
+
+/**
+ * A row of buttons for how sharp the video should be: Best, 1080p, 720p, 480p, 360p.
+ * Lower ones make smaller files. The row slides sideways if it doesn't fit.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QualityPicker(chosen: Quality, onChoose: (Quality) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Quality", style = MaterialTheme.typography.titleSmall)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
+            Quality.entries.forEach { quality ->
+                FilterChip(
+                    selected = quality == chosen,
+                    onClick = { onChoose(quality) },
+                    label = { Text(quality.label) },
+                )
+            }
+        }
+        Text(
+            if (chosen == Quality.BEST) {
+                "The sharpest version the site has."
+            } else {
+                "Smaller file. If the site doesn't have ${chosen.label}, the closest " +
+                    "smaller size is used."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
@@ -561,6 +605,8 @@ fun PickVideosPreview() {
                 ticked = setOf(1),
                 onToggle = {},
                 onToggleAll = {},
+                quality = Quality.P720,
+                onChooseQuality = {},
                 onDownload = {},
                 onClose = {},
             )
