@@ -17,7 +17,7 @@ import java.io.File
 /**
  * Downloads a video from a web page link and saves it to the phone's gallery.
  *
- * The hard part, finding the real video file behind an X, Instagram or TikTok
+ * The hard part, finding the real video file behind a social media
  * link, is done by yt-dlp: a free, widely used download engine that knows how
  * over a thousand websites work. We use a version of it packaged for Android.
  */
@@ -32,8 +32,8 @@ object Downloader {
     /** How often to fetch the newest yt-dlp. Sites change often and break old versions. */
     private const val UPDATE_EVERY_MS = 24L * 60 * 60 * 1000
 
-    /** Internal note used when a YouTube video is refused. */
-    private const val YOUTUBE_BLOCKED = "Blocked: YouTube video"
+    /** Internal note used when a video from a refused site is skipped, followed by the site. */
+    private const val BLOCKED = "Blocked site: "
 
     /** Internal note used when a post turns out to have no video in it. */
     private const val NO_VIDEO = "yt-dlp finished but saved no video file."
@@ -85,7 +85,7 @@ object Downloader {
     suspend fun findVideos(context: Context, url: String): FindResult = withContext(Dispatchers.IO) {
         prepare(context)
         updateIfDue(context)
-        if (SharedLink.isYouTube(url)) return@withContext FindResult.OnlyYouTube
+        SharedLink.blockedSite(url)?.let { return@withContext FindResult.OnlyBlocked(it) }
 
         val request = YoutubeDLRequest(url).apply {
             // Print what was found as data (JSON) instead of downloading it.
@@ -119,7 +119,7 @@ object Downloader {
 
         // The link is a single video.
         if (type != "playlist" && type != "multi_video") {
-            if (isYouTubeEntry(page)) return FindResult.OnlyYouTube
+            blockedSiteOf(page)?.let { return FindResult.OnlyBlocked(it) }
             return FindResult.One(item = null, title = page.textOrNull("title"))
         }
 
@@ -127,17 +127,17 @@ object Downloader {
         // (starting at 1) is how we later tell yt-dlp which ones to download.
         val entries = page.optJSONArray("entries") ?: return FindResult.NoneFound
         val found = mutableListOf<FoundVideo>()
-        var youTubeSkipped = 0
+        var firstSkipped: BlockedSite? = null
         for (i in 0 until entries.length()) {
             val entry = entries.optJSONObject(i) ?: continue
-            if (isYouTubeEntry(entry)) {
-                youTubeSkipped++
+            val blocked = blockedSiteOf(entry)
+            if (blocked != null) {
+                if (firstSkipped == null) firstSkipped = blocked
                 continue
             }
             val number = found.size + 1
             // Videos embedded from other sites often have no title until opened,
-            // so name them by number and site instead, e.g. "Video 3 (Vimeo)".
-            val site = entry.textOrNull("ie_key")?.takeIf { it != "Generic" }
+            // so they're named by number instead, e.g. "Video 3".
             val realTitle = entry.textOrNull("title")
             val thumbnail = thumbnailOf(entry)
             // A video embedded from another site is only listed by its address
@@ -146,7 +146,7 @@ object Downloader {
                 (realTitle == null || thumbnail == null)
             found += FoundVideo(
                 item = i + 1,
-                title = realTitle ?: if (site != null) "Video $number ($site)" else "Video $number",
+                title = realTitle ?: "Video $number",
                 thumbnail = thumbnail,
                 detailsFrom = if (needsDetails) entry.textOrNull("url") else null,
                 hasRealTitle = realTitle != null,
@@ -154,7 +154,7 @@ object Downloader {
         }
 
         return when {
-            found.isEmpty() && youTubeSkipped > 0 -> FindResult.OnlyYouTube
+            found.isEmpty() && firstSkipped != null -> FindResult.OnlyBlocked(firstSkipped)
             found.isEmpty() -> FindResult.NoneFound
             found.size == 1 -> FindResult.One(item = found[0].item, title = found[0].title)
             else -> FindResult.Several(found)
@@ -184,12 +184,13 @@ object Downloader {
         }
     }
 
-    /** True if a found video is a YouTube one, which the app refuses. */
-    private fun isYouTubeEntry(entry: JSONObject): Boolean {
+    /** The refused site a found video is from (YouTube, Patreon…), or null if it's allowed. */
+    private fun blockedSiteOf(entry: JSONObject): BlockedSite? {
         val engine = (entry.textOrNull("ie_key") ?: "") + " " + (entry.textOrNull("extractor_key") ?: "")
-        if (engine.contains("youtube", ignoreCase = true)) return true
-        return listOf("url", "webpage_url").any { key ->
-            entry.textOrNull(key)?.let { SharedLink.isYouTube(it) } == true
+        BlockedSite.entries.firstOrNull { engine.contains(it.engineName, ignoreCase = true) }
+            ?.let { return it }
+        return listOf("url", "webpage_url").firstNotNullOfOrNull { key ->
+            entry.textOrNull(key)?.let { SharedLink.blockedSite(it) }
         }
     }
 
@@ -248,9 +249,9 @@ object Downloader {
         workFolder.mkdirs()
 
         try {
-            // The screen already refuses YouTube links, but check here too in
-            // case a download is started some other way.
-            if (SharedLink.isYouTube(url)) throw Exception(YOUTUBE_BLOCKED)
+            // The screen already refuses YouTube and Patreon links, but check
+            // here too in case a download is started some other way.
+            SharedLink.blockedSite(url)?.let { throw Exception(BLOCKED + it.name) }
 
             onStatus("Finding the video…")
 
@@ -266,7 +267,7 @@ object Downloader {
             }
 
             // yt-dlp can report an error even though it saved a video. For
-            // example, an Instagram post mixing photos and videos downloads the
+            // example, a post mixing photos and videos downloads the
             // videos, then complains that the photos "have no video". So we note
             // the error, and only give up if no video file was saved at all.
             var engineError: Exception? = null
@@ -278,7 +279,7 @@ object Downloader {
                 // names, so we name them after the blog and post instead.
                 val fileName = if (tumblrPost != null) {
                     val part = if (links.size > 1) " ${index + 1}" else ""
-                    "Tumblr ${tumblrPost.blog} ${tumblrPost.id}$part.%(ext)s"
+                    "${tumblrPost.blog} ${tumblrPost.id}$part.%(ext)s"
                 } else {
                     "%(title).60B [%(id)s].%(ext)s"
                 }
@@ -309,8 +310,15 @@ object Downloader {
                 .orEmpty()
 
             if (videoFiles.isEmpty()) {
-                // yt-dlp says "does not pass filter" when it skipped a YouTube video.
-                if (engineOutput.contains("does not pass filter")) throw Exception(YOUTUBE_BLOCKED)
+                // yt-dlp says "does not pass filter" when it skipped a video from a
+                // refused site. Its progress lines start with the site's internal
+                // name in brackets, e.g. "[patreon] …", which tells us which site.
+                if (engineOutput.contains("does not pass filter")) {
+                    val site = BlockedSite.entries.firstOrNull {
+                        engineOutput.contains("[${it.engineName.lowercase()}", ignoreCase = true)
+                    } ?: BlockedSite.YouTube
+                    throw Exception(BLOCKED + site.name)
+                }
                 throw engineError ?: Exception(NO_VIDEO)
             }
 
@@ -372,10 +380,14 @@ object Downloader {
             }
             // If one item in a post fails, carry on with the others.
             addOption("--ignore-errors")
-            // Skip anything that turns out to be a YouTube video. This catches
-            // links that don't look like YouTube but lead there, such as a
-            // shortened link, or a web page with a YouTube video in it.
-            addOption("--match-filters", "extractor_key!*=Youtube")
+            // Skip anything that turns out to be from a refused site (YouTube,
+            // Patreon). This catches links that don't look like those sites but
+            // lead there, such as a shortened link, or a web page with such a
+            // video in it. "&" means every condition must hold.
+            addOption(
+                "--match-filters",
+                BlockedSite.entries.joinToString(" & ") { "extractor_key!*=${it.engineName}" },
+            )
             addOption("-o", File(workFolder, fileName).absolutePath)
         }
 
@@ -414,8 +426,11 @@ object Downloader {
         val needsLogin = text.contains("login", ignoreCase = true) ||
             text.contains("cookies", ignoreCase = true)
         return when {
-            text.contains(YOUTUBE_BLOCKED) ->
-                "Sorry, this app can't download YouTube videos."
+            text.contains(BLOCKED) -> {
+                val site = BlockedSite.entries.firstOrNull { text.contains(BLOCKED + it.name) }
+                    ?: BlockedSite.YouTube
+                "Sorry, this app can't download ${site.siteName} videos."
+            }
             needsLogin ->
                 "This video is only visible to logged-in users, so it can't be " +
                     "downloaded. Public videos from the same site should still work."
@@ -463,8 +478,8 @@ sealed interface FindResult {
     data class Several(val videos: List<FoundVideo>) : FindResult
     /** No videos on the page. */
     data object NoneFound : FindResult
-    /** Only YouTube videos, which the app doesn't download. */
-    data object OnlyYouTube : FindResult
+    /** Only videos from [site] (YouTube, Patreon…), which the app doesn't download. */
+    data class OnlyBlocked(val site: BlockedSite) : FindResult
 }
 
 /**

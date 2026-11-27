@@ -5,9 +5,9 @@ An Android app that saves videos from social media using the phone's **Share** b
 ## What works so far
 
 - The app shows up in the Share menu when you share a link from another app.
-- It finds the link in what was shared and shows it, along with the site name (X, Instagram or TikTok).
+- It finds the link in what was shared and shows it. The app never names other apps or sites on screen, except to say YouTube and Patreon aren't supported.
 - It shows the link with a **Download** button. When you press it, the app downloads the video with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and saves it to the gallery, in **Movies > Video Downloader**.
-- You can also open the app and paste a link to any web page, then press **Find videos**. Shared links that aren't from X, Instagram, TikTok or Tumblr go through the same step.
+- You can also open the app and paste a link to any web page, then press **Find videos**. Shared links that aren't from the big social media apps go through the same step.
 - **Find videos** looks at the page first. One video: you get a **Download** button. Several: you get a list with a tick box, title and preview picture for each, plus **Select all**, and only the ticked ones download, one after another. None: the app says "No videos found on this page".
 - Before pressing **Download** you can pick a **Quality**: Best, 1080p, 720p, 480p or 360p. Lower ones make smaller files. If the site doesn't have that size, the closest smaller one is used (or the smallest it has). The app remembers your choice for next time. Some posts only come in one size, so the choice makes no difference there.
 - Downloads run in the background with a notification, so you can leave the app. Tap the "Video saved" notification to watch.
@@ -19,6 +19,7 @@ An Android app that saves videos from social media using the phone's **Share** b
 
 - Videos only visible to logged-in users can't be downloaded. The app never asks for any account login.
 - YouTube links are refused on purpose (Google Play doesn't allow YouTube downloaders). Sharing one shows a "YouTube isn't supported" message instead.
+- Patreon links are refused on purpose too, with a "Patreon isn't supported" message. The list of refused sites is `BlockedSite` in `SharedLink.kt`.
 - Some web pages load their videos with scripts that yt-dlp can't see. Those show "No videos found on this page".
 - Android 10 or newer only.
 

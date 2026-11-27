@@ -176,8 +176,7 @@ fun HomeScreen(onFind: (String) -> Unit) {
 
     Text("Video Downloader v2", style = MaterialTheme.typography.headlineMedium)
     Text(
-        "To save a video, open it in X, Instagram or TikTok, tap Share, " +
-            "then choose Video Downloader v2."
+        "To save a video, tap the Share button and choose Video Downloader v2."
     )
     Text("Or paste a link to any web page", style = MaterialTheme.typography.titleMedium)
     val shownProblem = problem
@@ -212,10 +211,10 @@ fun NoLinkScreen() {
     Text("The shared item didn't contain a web link. Try sharing the video's link instead.")
 }
 
-/** Shown instead of downloading when only YouTube videos were found. */
+/** Shown instead of downloading when the only videos found are from a site the app refuses. */
 @Composable
-fun YouTubeBlockedScreen(message: String) {
-    Text("YouTube isn't supported", style = MaterialTheme.typography.headlineSmall)
+fun BlockedSiteScreen(site: BlockedSite, message: String) {
+    Text("${site.siteName} isn't supported", style = MaterialTheme.typography.headlineSmall)
     Text(message)
 }
 
@@ -230,19 +229,17 @@ fun ColumnScope.LinkScreen(
 ) {
     val url = links.url ?: return
 
-    if (SharedLink.isYouTube(url)) {
-        YouTubeBlockedScreen(
-            "Sorry, this app can't download YouTube videos. " +
-                "Videos from X, Instagram and TikTok still work.",
+    val blocked = SharedLink.blockedSite(url)
+    if (blocked != null) {
+        BlockedSiteScreen(
+            blocked,
+            "Sorry, this app can't download ${blocked.siteName} videos. " +
+                "Videos from most other sites still work.",
         )
         return
     }
 
-    val site = SharedLink.siteName(url)
-    Text(
-        if (site != null) "Got ${SharedLink.withArticle(site)} link" else "Got a link",
-        style = MaterialTheme.typography.headlineSmall
-    )
+    Text("Got a link", style = MaterialTheme.typography.headlineSmall)
     Text(url, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
 
     when (val find = links.find) {
@@ -259,8 +256,10 @@ fun ColumnScope.LinkScreen(
         }
 
         is FindState.Done -> when (val result = find.result) {
-            FindResult.OnlyYouTube -> YouTubeBlockedScreen(
-                "The only videos on this page are YouTube videos, which this app can't download.",
+            is FindResult.OnlyBlocked -> BlockedSiteScreen(
+                result.site,
+                "The only videos on this page are ${result.site.siteName} videos, " +
+                    "which this app can't download.",
             )
 
             FindResult.NoneFound -> {

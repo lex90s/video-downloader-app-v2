@@ -40,39 +40,44 @@ object SharedLink {
     /** True if [host] is [domain] itself or one of its sub-sites, e.g. "m.youtube.com". */
     private fun isSite(host: String, domain: String) = host == domain || host.endsWith(".$domain")
 
-    /**
-     * The app doesn't download from YouTube: Google Play doesn't allow apps that
-     * download YouTube videos. These are all the addresses YouTube links use,
-     * including "m." (phones), "music." (YouTube Music), Shorts, and the short
-     * "youtu.be" links the YouTube app shares.
-     */
-    private val YOUTUBE_DOMAINS = listOf("youtube.com", "youtu.be", "youtube-nocookie.com")
-
-    /** True if [url] is a YouTube link. */
-    fun isYouTube(url: String): Boolean {
-        val host = hostOf(url) ?: return false
-        return YOUTUBE_DOMAINS.any { isSite(host, it) }
-    }
-
-    /** Returns a friendly site name for [url], e.g. "TikTok", or null if unknown. */
-    fun siteName(url: String): String? {
+    /** Returns the site [url] is from if the app refuses it (see [BlockedSite]), or null. */
+    fun blockedSite(url: String): BlockedSite? {
         val host = hostOf(url) ?: return null
-
-        return when {
-            isSite(host, "tiktok.com") -> "TikTok"
-            isSite(host, "instagram.com") -> "Instagram"
-            isSite(host, "x.com") || isSite(host, "twitter.com") -> "X"
-            isSite(host, "tumblr.com") -> "Tumblr"
-            else -> null
-        }
+        return BlockedSite.entries.firstOrNull { site -> site.domains.any { isSite(host, it) } }
     }
 
     /**
-     * Puts "a" or "an" in front of a site name, going by how it sounds:
-     * "an X", "an Instagram", but "a TikTok".
+     * True if [url] is from a site whose links always point at one post (the
+     * big social media apps). For those there's nothing to choose from, so the
+     * screen shows the Download button straight away. This only changes how the
+     * screen behaves: the site's name is never shown.
      */
-    fun withArticle(site: String): String {
-        val soundsLikeVowel = site.first().lowercaseChar() in "aeiou" || site == "X"
-        return if (soundsLikeVowel) "an $site" else "a $site"
+    fun isSinglePostSite(url: String): Boolean {
+        val host = hostOf(url) ?: return false
+        return SINGLE_POST_DOMAINS.any { isSite(host, it) }
     }
+
+    private val SINGLE_POST_DOMAINS =
+        listOf("tiktok.com", "instagram.com", "x.com", "twitter.com", "tumblr.com")
+}
+
+/**
+ * Sites the app refuses to download from. Sharing a link from one of them
+ * shows a "<site> isn't supported" screen instead.
+ *
+ * [domains] are the web addresses the site's links use (sub-sites such as
+ * "m." count too). [engineName] is how yt-dlp names the site internally, used
+ * to also skip videos that only turn out to be from the site once yt-dlp
+ * opens them (a shortened link, or a page with the video embedded in it).
+ */
+enum class BlockedSite(val siteName: String, val domains: List<String>, val engineName: String) {
+    /**
+     * Google Play doesn't allow apps that download YouTube videos. These are
+     * all the addresses YouTube links use, including "m." (phones), "music."
+     * (YouTube Music), Shorts, and the short "youtu.be" links the YouTube app shares.
+     */
+    YouTube("YouTube", listOf("youtube.com", "youtu.be", "youtube-nocookie.com"), "Youtube"),
+
+    /** Patreon videos are paid creators' content. "patreonusercontent.com" holds its video files. */
+    Patreon("Patreon", listOf("patreon.com", "patreonusercontent.com"), "Patreon"),
 }
