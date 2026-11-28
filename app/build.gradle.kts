@@ -11,12 +11,16 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // v2 has its own ID so it can be installed next to the original app.
-        applicationId = "com.lex90s.videodownloader.v2"
+        // The app's ID on Google Play and in its web address there. It has its
+        // own ID so it can be installed next to the original app. Once the app
+        // is published on Google Play this can NEVER change again.
+        applicationId = "com.lex90s.keepframe"
         minSdk = 29        // Android 10 and newer
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4"
+        // Raise versionCode by 1 for every version you upload to Google Play.
+        // versionName is what people see in the store.
+        versionCode = 5
+        versionName = "1.0"
 
         // The download engine includes separate versions for each kind of phone
         // processor. Only keep the ones we need, so the app stays smaller:
@@ -41,6 +45,10 @@ android {
     }
     buildFeatures {
         compose = true
+        // Lets the code tell a test build (green Run button) from a Google
+        // Play build. Test builds keep yt-dlp up to date themselves; Play
+        // builds use the copy built into the app (see Downloader.kt).
+        buildConfig = true
     }
     packaging {
         jniLibs {

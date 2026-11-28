@@ -23,13 +23,16 @@ import java.io.File
  */
 object Downloader {
 
-    /** Folder inside the phone's "Movies" folder where videos are saved. */
-    private const val GALLERY_FOLDER = "Movies/Video Downloader v2"
+    /** Folder inside the phone's "Movies" folder where videos are saved: the app's name. */
+    private fun galleryFolder(context: Context) = "Movies/" + context.getString(R.string.app_name)
 
     /** File types that count as videos when we look at what yt-dlp saved. */
     private val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mov", "webm", "mkv")
 
-    /** How often to fetch the newest yt-dlp. Sites change often and break old versions. */
+    /**
+     * How often test builds fetch the newest yt-dlp. Sites change often and
+     * break old versions. Only test builds do this, see [updateIfDue].
+     */
     private const val UPDATE_EVERY_MS = 24L * 60 * 60 * 1000
 
     /** Internal note used when a video from a refused site is skipped, followed by the site. */
@@ -50,17 +53,42 @@ object Downloader {
     @Synchronized // The screen and the background downloads can both ask at once.
     private fun prepare(context: Context) {
         if (isReady) return
+        useBundledYtDlpAfterAppUpdate(context)
         YoutubeDL.getInstance().init(context)
         FFmpeg.getInstance().init(context)
         isReady = true
     }
 
     /**
-     * Fetches the newest yt-dlp once a day. If it fails (for example, no
-     * internet), we carry on with the version we already have.
+     * The app carries its own copy of yt-dlp (app/src/main/res/raw/ytdlp).
+     * The engine unpacks it only the first time, so after the app is updated
+     * the phone would keep running the old copy. This throws the unpacked
+     * copy away whenever the app's version number changes, so the copy in
+     * the new version is unpacked and used instead.
+     */
+    private fun useBundledYtDlpAfterAppUpdate(context: Context) {
+        val prefs = context.getSharedPreferences("downloader", Context.MODE_PRIVATE)
+        if (prefs.getInt("ytdlp_unpacked_by_version", -1) == BuildConfig.VERSION_CODE) return
+        // Where the engine keeps its unpacked copy of yt-dlp.
+        File(context.noBackupFilesDir, "youtubedl-android/yt-dlp/yt-dlp").delete()
+        prefs.edit()
+            .putInt("ytdlp_unpacked_by_version", BuildConfig.VERSION_CODE)
+            .remove("last_update")
+            .apply()
+    }
+
+    /**
+     * In test builds (the green Run button in Android Studio), fetches the
+     * newest yt-dlp once a day. If it fails (for example, no internet), we
+     * carry on with the version we already have.
+     *
+     * The Google Play version never does this: Play doesn't allow apps to
+     * download new program code from outside Play. It uses the yt-dlp copy
+     * built into the app, so each app update ships a fresh copy instead.
      */
     @Synchronized
     private fun updateIfDue(context: Context) {
+        if (!BuildConfig.DEBUG) return
         val prefs = context.getSharedPreferences("downloader", Context.MODE_PRIVATE)
         val lastUpdate = prefs.getLong("last_update", 0L)
         if (System.currentTimeMillis() - lastUpdate < UPDATE_EVERY_MS) return
@@ -241,7 +269,7 @@ object Downloader {
     ): List<SavedVideo> = withContext(Dispatchers.IO) {
         onStatus("Getting ready…")
         prepare(context)
-        onStatus("Checking for updates…")
+        if (BuildConfig.DEBUG) onStatus("Checking for updates…")
         updateIfDue(context)
 
         // Download into a fresh, empty folder in the app's private storage first.
@@ -397,7 +425,7 @@ object Downloader {
         val details = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, GALLERY_FOLDER)
+            put(MediaStore.Video.Media.RELATIVE_PATH, galleryFolder(context))
             // Hide it from other apps until the copy has finished.
             put(MediaStore.Video.Media.IS_PENDING, 1)
         }

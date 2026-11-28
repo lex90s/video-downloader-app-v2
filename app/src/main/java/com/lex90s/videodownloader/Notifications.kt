@@ -24,7 +24,7 @@ object Notifications {
 
     /**
      * Registers the two kinds of notification with Android. You can turn each
-     * one on or off separately in the phone's Settings > Apps > Video Downloader.
+     * one on or off separately in the phone's Settings > Apps > (the app's name).
      */
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
