@@ -2,6 +2,7 @@ package com.lex90s.videodownloader
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -57,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,8 +74,8 @@ import coil.compose.AsyncImage
  * It opens in two ways:
  *  1. You tap the app icon: you can paste a link to any web page and press
  *     "Find videos".
- *  2. You choose "Video Downloader v2" in another app's Share menu: Android
- *     hands us the shared text and we find the link in it.
+ *  2. You choose the app in another app's Share menu: Android hands us the
+ *     shared text and we find the link in it.
  *
  * Either way, the app then looks at the page (the "Find videos" step):
  *  - one video: you get a Download button,
@@ -81,6 +83,9 @@ import coil.compose.AsyncImage
  *  - none: you're told so.
  * Nothing is downloaded until you press Download. While it downloads, you
  * can cancel it.
+ *
+ * The very first time, it shows a notice about only saving videos you have
+ * the right to save (see [RightsNotice]) before anything else.
  *
  * There's no Close button: the phone's Home or Back button leaves the app.
  */
@@ -97,16 +102,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        val prefs = getSharedPreferences("downloader", Context.MODE_PRIVATE)
+        // Ask about notifications once the notice has been accepted, so the
+        // two questions don't pop up on top of each other.
+        if (prefs.getBoolean(NOTICE_ACCEPTED, false)) askForNotificationsIfNeeded()
 
         val fromShare = intent?.action == Intent.ACTION_SEND
         val sharedUrl = readSharedUrl(intent)
-        if (sharedUrl != null) links.open(sharedUrl)
+        // Nothing is looked up until the first-launch notice has been accepted.
+        if (sharedUrl != null && prefs.getBoolean(NOTICE_ACCEPTED, false)) links.open(sharedUrl)
 
         setContent {
             // Follow the phone's light/dark setting, so the clock and battery
@@ -121,21 +125,43 @@ class MainActivity : ComponentActivity() {
                             .padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // Opened from the app icon: the phone's Back button
-                        // returns from a link to the home screen.
-                        BackHandler(enabled = !fromShare && links.url != null) { links.close() }
+                        var noticeAccepted by remember {
+                            mutableStateOf(prefs.getBoolean(NOTICE_ACCEPTED, false))
+                        }
+                        if (!noticeAccepted) {
+                            RightsNotice(onAccept = {
+                                prefs.edit().putBoolean(NOTICE_ACCEPTED, true).apply()
+                                noticeAccepted = true
+                                askForNotificationsIfNeeded()
+                                if (sharedUrl != null) links.open(sharedUrl)
+                            })
+                        } else {
+                            // Opened from the app icon: the phone's Back button
+                            // returns from a link to the home screen.
+                            BackHandler(enabled = !fromShare && links.url != null) { links.close() }
 
-                        when {
-                            fromShare && sharedUrl == null -> NoLinkScreen()
-                            links.url == null -> HomeScreen(onFind = { links.open(it) })
-                            else -> LinkScreen(
-                                links = links,
-                                onOpenVideo = { video -> openVideo(video) },
-                            )
+                            when {
+                                fromShare && sharedUrl == null -> NoLinkScreen()
+                                links.url == null -> HomeScreen(onFind = { links.open(it) })
+                                else -> LinkScreen(
+                                    links = links,
+                                    onOpenVideo = { video -> openVideo(video) },
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+
+    /** Asks Android to let the app show notifications, if it can't yet (Android 13 and newer). */
+    private fun askForNotificationsIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -156,6 +182,40 @@ class MainActivity : ComponentActivity() {
         if (intent?.action != Intent.ACTION_SEND) return null
         return SharedLink.findUrl(intent.getStringExtra(Intent.EXTRA_TEXT))
     }
+
+    private companion object {
+        /** Remembers that the first-launch notice was accepted. */
+        const val NOTICE_ACCEPTED = "accepted_rights_notice"
+    }
+}
+
+/**
+ * Shown once, the first time the app opens, before anything else: the app is
+ * for saving videos you made yourself or have permission to save. Google Play
+ * looks for this in download apps, and it's honest about what's allowed.
+ */
+@Composable
+fun RightsNotice(onAccept: () -> Unit) {
+    Text("Before you start", style = MaterialTheme.typography.headlineSmall)
+    Text(
+        "${stringResource(R.string.app_name)} saves videos from web pages to your phone, " +
+            "so you can watch them offline."
+    )
+    Text(
+        "Only save videos you made yourself, or that the owner lets you save, for " +
+            "example videos shared under a Creative Commons or public domain licence.",
+        fontWeight = FontWeight.Medium,
+    )
+    Text(
+        "Saving someone else's video without permission can break copyright law and " +
+            "the website's rules. You're responsible for what you download.",
+    )
+    Text(
+        "Videos that need an account login can't be saved. The app never asks for " +
+            "your passwords and doesn't collect any data about you.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Button(onClick = onAccept) { Text("I understand") }
 }
 
 /** Shown when the app is opened from its icon: how to use it, and a box to paste a link. */
@@ -174,9 +234,12 @@ fun HomeScreen(onFind: (String) -> Unit) {
         }
     }
 
-    Text("Video Downloader v2", style = MaterialTheme.typography.headlineMedium)
+    val appName = stringResource(R.string.app_name)
+    Text(appName, style = MaterialTheme.typography.headlineMedium)
+    Text("To save a video, tap the Share button and choose $appName.")
     Text(
-        "To save a video, tap the Share button and choose Video Downloader v2."
+        "Only save videos you made yourself or have permission to save.",
+        style = MaterialTheme.typography.bodySmall,
     )
     Text("Or paste a link to any web page", style = MaterialTheme.typography.titleMedium)
     val shownProblem = problem
@@ -451,7 +514,7 @@ fun OneDownloadProgress(
                 fontWeight = FontWeight.Medium
             )
             Text(
-                "You'll find it in Movies > Video Downloader v2.",
+                "You'll find it in Movies > ${stringResource(R.string.app_name)}.",
                 style = MaterialTheme.typography.bodySmall
             )
             Button(onClick = { onOpenVideo(state.videos.first()) }) { Text("Watch it") }
@@ -502,7 +565,7 @@ fun ColumnScope.SeveralDownloadsProgress(
     )
     if (allDone) {
         Text(
-            "You'll find them in Movies > Video Downloader v2.",
+            "You'll find them in Movies > ${stringResource(R.string.app_name)}.",
             style = MaterialTheme.typography.bodySmall
         )
     } else {

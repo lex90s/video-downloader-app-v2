@@ -164,6 +164,18 @@ class DownloadService : Service() {
         stopSelf()
     }
 
+    /**
+     * Android 15 and newer let a background download like this run for 6
+     * hours a day at most. If that's ever reached, Android calls this and the
+     * app must stop straight away, or Android closes it with an error. So we
+     * cancel what's left; you can start those downloads again later.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        jobs.keys.toList().forEach { cancel(it) }
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()

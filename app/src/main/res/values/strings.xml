@@ -1,3 +1,5 @@
 <resources>
-    <string name="app_name">Video Downloader v2</string>
+    <!-- The app's name: under its icon, in the Share menu, and the gallery
+         folder videos are saved in (Movies > this name). Change it here only. -->
+    <string name="app_name">Keepframe</string>
 </resources>

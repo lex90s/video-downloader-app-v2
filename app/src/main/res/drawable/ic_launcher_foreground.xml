@@ -1,15 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The app icon's picture: a white picture frame with a bookmark inside it
+     ("keep" + "frame"). Only the middle 66 x 66 of this 108 x 108 area is
+     always visible; phones crop the edges into circles, squircles and so on. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Arrow pointing down -->
+    <!-- The frame: a rounded square with a square hole in the middle. -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M50,34h8v22h9l-13,14l-13,-14h9z" />
-    <!-- Line underneath the arrow -->
+        android:fillType="evenOdd"
+        android:pathData="M38,32H70A6,6 0,0 1,76 38V70A6,6 0,0 1,70 76H38A6,6 0,0 1,32 70V38A6,6 0,0 1,38 32Z M36.5,36.5V71.5H71.5V36.5Z" />
+    <!-- The bookmark inside the frame. -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M38,72h32v5h-32z" />
+        android:pathData="M47,43H61V65L54,59.5L47,65Z" />
 </vector>
