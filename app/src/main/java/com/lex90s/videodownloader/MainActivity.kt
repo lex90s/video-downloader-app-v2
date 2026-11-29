@@ -274,13 +274,6 @@ fun NoLinkScreen() {
     Text("The shared item didn't contain a web link. Try sharing the video's link instead.")
 }
 
-/** Shown instead of downloading when the only videos found are from a site the app refuses. */
-@Composable
-fun BlockedSiteScreen(site: BlockedSite, message: String) {
-    Text("${site.siteName} isn't supported", style = MaterialTheme.typography.headlineSmall)
-    Text(message)
-}
-
 /**
  * Shown for a shared or pasted link: first "Looking for videos…", then what
  * was found, then the progress of the downloads you chose.
@@ -291,16 +284,6 @@ fun ColumnScope.LinkScreen(
     onOpenVideo: (SavedVideo) -> Unit,
 ) {
     val url = links.url ?: return
-
-    val blocked = SharedLink.blockedSite(url)
-    if (blocked != null) {
-        BlockedSiteScreen(
-            blocked,
-            "Sorry, this app can't download ${blocked.siteName} videos. " +
-                "Videos from most other sites still work.",
-        )
-        return
-    }
 
     Text("Got a link", style = MaterialTheme.typography.headlineSmall)
     Text(url, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -319,12 +302,6 @@ fun ColumnScope.LinkScreen(
         }
 
         is FindState.Done -> when (val result = find.result) {
-            is FindResult.OnlyBlocked -> BlockedSiteScreen(
-                result.site,
-                "The only videos on this page are ${result.site.siteName} videos, " +
-                    "which this app can't download.",
-            )
-
             FindResult.NoneFound -> {
                 Text("No videos found on this page", fontWeight = FontWeight.Medium)
                 Text(

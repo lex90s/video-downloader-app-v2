@@ -29,14 +29,8 @@ object Downloader {
     /** File types that count as videos when we look at what yt-dlp saved. */
     private val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mov", "webm", "mkv")
 
-    /**
-     * How often test builds fetch the newest yt-dlp. Sites change often and
-     * break old versions. Only test builds do this, see [updateIfDue].
-     */
+    /** How often to fetch the newest yt-dlp. Sites change often and break old versions. */
     private const val UPDATE_EVERY_MS = 24L * 60 * 60 * 1000
-
-    /** Internal note used when a video from a refused site is skipped, followed by the site. */
-    private const val BLOCKED = "Blocked site: "
 
     /** Internal note used when a post turns out to have no video in it. */
     private const val NO_VIDEO = "yt-dlp finished but saved no video file."
@@ -53,42 +47,17 @@ object Downloader {
     @Synchronized // The screen and the background downloads can both ask at once.
     private fun prepare(context: Context) {
         if (isReady) return
-        useBundledYtDlpAfterAppUpdate(context)
         YoutubeDL.getInstance().init(context)
         FFmpeg.getInstance().init(context)
         isReady = true
     }
 
     /**
-     * The app carries its own copy of yt-dlp (app/src/main/res/raw/ytdlp).
-     * The engine unpacks it only the first time, so after the app is updated
-     * the phone would keep running the old copy. This throws the unpacked
-     * copy away whenever the app's version number changes, so the copy in
-     * the new version is unpacked and used instead.
-     */
-    private fun useBundledYtDlpAfterAppUpdate(context: Context) {
-        val prefs = context.getSharedPreferences("downloader", Context.MODE_PRIVATE)
-        if (prefs.getInt("ytdlp_unpacked_by_version", -1) == BuildConfig.VERSION_CODE) return
-        // Where the engine keeps its unpacked copy of yt-dlp.
-        File(context.noBackupFilesDir, "youtubedl-android/yt-dlp/yt-dlp").delete()
-        prefs.edit()
-            .putInt("ytdlp_unpacked_by_version", BuildConfig.VERSION_CODE)
-            .remove("last_update")
-            .apply()
-    }
-
-    /**
-     * In test builds (the green Run button in Android Studio), fetches the
-     * newest yt-dlp once a day. If it fails (for example, no internet), we
-     * carry on with the version we already have.
-     *
-     * The Google Play version never does this: Play doesn't allow apps to
-     * download new program code from outside Play. It uses the yt-dlp copy
-     * built into the app, so each app update ships a fresh copy instead.
+     * Fetches the newest yt-dlp once a day. If it fails (for example, no
+     * internet), we carry on with the version we already have.
      */
     @Synchronized
     private fun updateIfDue(context: Context) {
-        if (!BuildConfig.DEBUG) return
         val prefs = context.getSharedPreferences("downloader", Context.MODE_PRIVATE)
         val lastUpdate = prefs.getLong("last_update", 0L)
         if (System.currentTimeMillis() - lastUpdate < UPDATE_EVERY_MS) return
@@ -113,7 +82,6 @@ object Downloader {
     suspend fun findVideos(context: Context, url: String): FindResult = withContext(Dispatchers.IO) {
         prepare(context)
         updateIfDue(context)
-        SharedLink.blockedSite(url)?.let { return@withContext FindResult.OnlyBlocked(it) }
 
         val request = YoutubeDLRequest(url).apply {
             // Print what was found as data (JSON) instead of downloading it.
@@ -147,7 +115,6 @@ object Downloader {
 
         // The link is a single video.
         if (type != "playlist" && type != "multi_video") {
-            blockedSiteOf(page)?.let { return FindResult.OnlyBlocked(it) }
             return FindResult.One(item = null, title = page.textOrNull("title"))
         }
 
@@ -155,14 +122,8 @@ object Downloader {
         // (starting at 1) is how we later tell yt-dlp which ones to download.
         val entries = page.optJSONArray("entries") ?: return FindResult.NoneFound
         val found = mutableListOf<FoundVideo>()
-        var firstSkipped: BlockedSite? = null
         for (i in 0 until entries.length()) {
             val entry = entries.optJSONObject(i) ?: continue
-            val blocked = blockedSiteOf(entry)
-            if (blocked != null) {
-                if (firstSkipped == null) firstSkipped = blocked
-                continue
-            }
             val number = found.size + 1
             // Videos embedded from other sites often have no title until opened,
             // so they're named by number instead, e.g. "Video 3".
@@ -182,7 +143,6 @@ object Downloader {
         }
 
         return when {
-            found.isEmpty() && firstSkipped != null -> FindResult.OnlyBlocked(firstSkipped)
             found.isEmpty() -> FindResult.NoneFound
             found.size == 1 -> FindResult.One(item = found[0].item, title = found[0].title)
             else -> FindResult.Several(found)
@@ -209,16 +169,6 @@ object Downloader {
             )
         } catch (e: Exception) {
             video.copy(detailsFrom = null)
-        }
-    }
-
-    /** The refused site a found video is from (YouTube, Patreon…), or null if it's allowed. */
-    private fun blockedSiteOf(entry: JSONObject): BlockedSite? {
-        val engine = (entry.textOrNull("ie_key") ?: "") + " " + (entry.textOrNull("extractor_key") ?: "")
-        BlockedSite.entries.firstOrNull { engine.contains(it.engineName, ignoreCase = true) }
-            ?.let { return it }
-        return listOf("url", "webpage_url").firstNotNullOfOrNull { key ->
-            entry.textOrNull(key)?.let { SharedLink.blockedSite(it) }
         }
     }
 
@@ -269,7 +219,7 @@ object Downloader {
     ): List<SavedVideo> = withContext(Dispatchers.IO) {
         onStatus("Getting ready…")
         prepare(context)
-        if (BuildConfig.DEBUG) onStatus("Checking for updates…")
+        onStatus("Checking for updates…")
         updateIfDue(context)
 
         // Download into a fresh, empty folder in the app's private storage first.
@@ -277,10 +227,6 @@ object Downloader {
         workFolder.mkdirs()
 
         try {
-            // The screen already refuses YouTube and Patreon links, but check
-            // here too in case a download is started some other way.
-            SharedLink.blockedSite(url)?.let { throw Exception(BLOCKED + it.name) }
-
             onStatus("Finding the video…")
 
             // Most sites: give yt-dlp the shared link and let it find the video.
@@ -299,7 +245,6 @@ object Downloader {
             // videos, then complains that the photos "have no video". So we note
             // the error, and only give up if no video file was saved at all.
             var engineError: Exception? = null
-            var engineOutput = ""
             links.forEachIndexed { index, link ->
                 // Stop here if Cancel was pressed (a Tumblr post can hold several videos).
                 ensureActive()
@@ -316,13 +261,12 @@ object Downloader {
                         link, workFolder, fileName,
                         isTumblr = tumblrPost != null, item = item, quality = quality,
                     )
-                    val response = YoutubeDL.getInstance().execute(request, processId) { progress, _, _ ->
+                    YoutubeDL.getInstance().execute(request, processId) { progress, _, _ ->
                         if (progress > 0f) {
                             onStatus("Downloading…")
                             onProgress(progress)
                         }
                     }
-                    engineOutput += response.out.orEmpty()
                 } catch (e: Exception) {
                     engineError = e
                 }
@@ -338,15 +282,6 @@ object Downloader {
                 .orEmpty()
 
             if (videoFiles.isEmpty()) {
-                // yt-dlp says "does not pass filter" when it skipped a video from a
-                // refused site. Its progress lines start with the site's internal
-                // name in brackets, e.g. "[patreon] …", which tells us which site.
-                if (engineOutput.contains("does not pass filter")) {
-                    val site = BlockedSite.entries.firstOrNull {
-                        engineOutput.contains("[${it.engineName.lowercase()}", ignoreCase = true)
-                    } ?: BlockedSite.YouTube
-                    throw Exception(BLOCKED + site.name)
-                }
                 throw engineError ?: Exception(NO_VIDEO)
             }
 
@@ -408,14 +343,6 @@ object Downloader {
             }
             // If one item in a post fails, carry on with the others.
             addOption("--ignore-errors")
-            // Skip anything that turns out to be from a refused site (YouTube,
-            // Patreon). This catches links that don't look like those sites but
-            // lead there, such as a shortened link, or a web page with such a
-            // video in it. "&" means every condition must hold.
-            addOption(
-                "--match-filters",
-                BlockedSite.entries.joinToString(" & ") { "extractor_key!*=${it.engineName}" },
-            )
             addOption("-o", File(workFolder, fileName).absolutePath)
         }
 
@@ -454,11 +381,6 @@ object Downloader {
         val needsLogin = text.contains("login", ignoreCase = true) ||
             text.contains("cookies", ignoreCase = true)
         return when {
-            text.contains(BLOCKED) -> {
-                val site = BlockedSite.entries.firstOrNull { text.contains(BLOCKED + it.name) }
-                    ?: BlockedSite.YouTube
-                "Sorry, this app can't download ${site.siteName} videos."
-            }
             needsLogin ->
                 "This video is only visible to logged-in users, so it can't be " +
                     "downloaded. Public videos from the same site should still work."
@@ -506,8 +428,6 @@ sealed interface FindResult {
     data class Several(val videos: List<FoundVideo>) : FindResult
     /** No videos on the page. */
     data object NoneFound : FindResult
-    /** Only videos from [site] (YouTube, Patreon…), which the app doesn't download. */
-    data class OnlyBlocked(val site: BlockedSite) : FindResult
 }
 
 /**

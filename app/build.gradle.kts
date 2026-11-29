@@ -5,19 +5,19 @@ plugins {
 }
 
 android {
-    // The app's unique ID on phones and on Google Play. It can't change after
+    // The app's unique ID on phones and in app stores. It can't change after
     // the app is published, so change it now if you want a different one.
     namespace = "com.lex90s.videodownloader"
     compileSdk = 36
 
     defaultConfig {
-        // The app's ID on Google Play and in its web address there. It has its
+        // The app's ID in app stores and in its web address there. It has its
         // own ID so it can be installed next to the original app. Once the app
-        // is published on Google Play this can NEVER change again.
+        // is published in a store this can NEVER change again.
         applicationId = "com.lex90s.keepframe"
         minSdk = 29        // Android 10 and newer
         targetSdk = 36
-        // Raise versionCode by 1 for every version you upload to Google Play.
+        // Raise versionCode by 1 for every version you upload to a store.
         // versionName is what people see in the store.
         versionCode = 5
         versionName = "1.0"
@@ -45,10 +45,6 @@ android {
     }
     buildFeatures {
         compose = true
-        // Lets the code tell a test build (green Run button) from a Google
-        // Play build. Test builds keep yt-dlp up to date themselves; Play
-        // builds use the copy built into the app (see Downloader.kt).
-        buildConfig = true
     }
     packaging {
         jniLibs {
