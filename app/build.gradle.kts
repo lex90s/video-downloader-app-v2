@@ -19,8 +19,8 @@ android {
         targetSdk = 36
         // Raise versionCode by 1 for every version you upload to a store.
         // versionName is what people see in the store.
-        versionCode = 5
-        versionName = "1.0"
+        versionCode = 6
+        versionName = "1.1"
 
         // The download engine includes separate versions for each kind of phone
         // processor. Only keep the ones we need, so the app stays smaller:
@@ -45,6 +45,13 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+    // Android Studio normally hides a list of the app's libraries inside the
+    // app file, readable only by Google. F-Droid and IzzyOnDroid ask apps to
+    // leave it out, because nobody else can check what's in it.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
     packaging {
         jniLibs {

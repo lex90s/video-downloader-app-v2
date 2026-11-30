@@ -14,7 +14,7 @@ An Android app that saves videos from web pages using the phone's **Share** butt
 - You can **Cancel** a download once it has started, on the app's screen or with the **Cancel** button in the notification. When several videos are lined up, **Cancel all** stops them all. A cancelled download saves nothing, and **Download again** restarts it.
 - There's no Close button: press your phone's Home or Back button to leave the app. Downloads carry on.
 - The first time the app opens, it shows a notice: only save videos you made yourself or have permission to save. Nothing happens until you tap **I understand**.
-- yt-dlp (the download engine) updates itself once a day, because sites change often.
+- On first launch the app asks whether yt-dlp (the download engine) may update itself once a day, because sites change often. It stays off unless you say yes, and there's a switch for it at the bottom of the home screen. (F-Droid and IzzyOnDroid require this question.)
 
 ## Known limits
 
@@ -32,6 +32,14 @@ An Android app that saves videos from web pages using the phone's **Share** butt
 ## Before every new release
 
 In `app/build.gradle.kts`, raise `versionCode` by 1 (for example 5 to 6) and change `versionName` (for example "1.0" to "1.1"). App stores refuse an update whose `versionCode` isn't higher than the last one.
+
+## F-Droid
+
+The store texts and pictures F-Droid shows are in `fastlane/metadata/android/en-US/`. `store-listing/f-droid-steps.md` explains how to get the app listed, click by click.
+
+## License
+
+Keepframe is free software under the GNU General Public License, version 3 or later (GPL-3.0-or-later). See `LICENSE`.
 
 ## Store listing texts
 

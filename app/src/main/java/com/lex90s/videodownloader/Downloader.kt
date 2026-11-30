@@ -29,6 +29,13 @@ object Downloader {
     /** File types that count as videos when we look at what yt-dlp saved. */
     private val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mov", "webm", "mkv")
 
+    /**
+     * Remembers whether the person said yes to daily yt-dlp updates. Off until
+     * they say yes: F-Droid and IzzyOnDroid only allow an app to download new
+     * program code if the person agreed to it first.
+     */
+    const val AUTO_UPDATE = "auto_update_engine"
+
     /** How often to fetch the newest yt-dlp. Sites change often and break old versions. */
     private const val UPDATE_EVERY_MS = 24L * 60 * 60 * 1000
 
@@ -53,12 +60,14 @@ object Downloader {
     }
 
     /**
-     * Fetches the newest yt-dlp once a day. If it fails (for example, no
-     * internet), we carry on with the version we already have.
+     * Fetches the newest yt-dlp once a day, but only if the person turned
+     * this on (see [AUTO_UPDATE]). If it fails (for example, no internet),
+     * we carry on with the version we already have.
      */
     @Synchronized
     private fun updateIfDue(context: Context) {
         val prefs = context.getSharedPreferences("downloader", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(AUTO_UPDATE, false)) return
         val lastUpdate = prefs.getLong("last_update", 0L)
         if (System.currentTimeMillis() - lastUpdate < UPDATE_EVERY_MS) return
         try {

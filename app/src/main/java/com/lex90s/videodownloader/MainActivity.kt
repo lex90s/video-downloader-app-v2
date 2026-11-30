@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -128,12 +129,22 @@ class MainActivity : ComponentActivity() {
                         var noticeAccepted by remember {
                             mutableStateOf(prefs.getBoolean(NOTICE_ACCEPTED, false))
                         }
+                        // Asked once, right after the notice: may the app update
+                        // its download engine by itself? (See [UpdateQuestion].)
+                        var updateAnswered by remember {
+                            mutableStateOf(prefs.contains(Downloader.AUTO_UPDATE))
+                        }
                         if (!noticeAccepted) {
                             RightsNotice(onAccept = {
                                 prefs.edit().putBoolean(NOTICE_ACCEPTED, true).apply()
                                 noticeAccepted = true
                                 askForNotificationsIfNeeded()
                                 if (sharedUrl != null) links.open(sharedUrl)
+                            })
+                        } else if (!updateAnswered) {
+                            UpdateQuestion(onAnswer = { yes ->
+                                prefs.edit().putBoolean(Downloader.AUTO_UPDATE, yes).apply()
+                                updateAnswered = true
                             })
                         } else {
                             // Opened from the app icon: the phone's Back button
@@ -142,7 +153,13 @@ class MainActivity : ComponentActivity() {
 
                             when {
                                 fromShare && sharedUrl == null -> NoLinkScreen()
-                                links.url == null -> HomeScreen(onFind = { links.open(it) })
+                                links.url == null -> HomeScreen(
+                                    onFind = { links.open(it) },
+                                    autoUpdate = prefs.getBoolean(Downloader.AUTO_UPDATE, false),
+                                    onAutoUpdateChange = { on ->
+                                        prefs.edit().putBoolean(Downloader.AUTO_UPDATE, on).apply()
+                                    },
+                                )
                                 else -> LinkScreen(
                                     links = links,
                                     onOpenVideo = { video -> openVideo(video) },
@@ -218,9 +235,46 @@ fun RightsNotice(onAccept: () -> Unit) {
     Button(onClick = onAccept) { Text("I understand") }
 }
 
+/**
+ * Asked once, after the first-launch notice: may the app fetch the newest
+ * version of yt-dlp (the download engine) by itself, once a day?
+ *
+ * F-Droid and IzzyOnDroid only allow this if the person says yes first, if
+ * saying no is just as easy, and if it's clear the new version doesn't go
+ * through the app store's checks. Both answers are the same kind of button
+ * for that reason. It can be changed later on the home screen.
+ */
+@Composable
+fun UpdateQuestion(onAnswer: (Boolean) -> Unit) {
+    Text("Keep the download engine up to date?", style = MaterialTheme.typography.headlineSmall)
+    Text(
+        "${stringResource(R.string.app_name)} uses yt-dlp, a free download engine, to find " +
+            "videos on web pages. Websites change often, and an old version stops working on them."
+    )
+    Text(
+        "If you say yes, the app downloads the newest yt-dlp straight from its makers once " +
+            "a day. These updates don't come through your app store, so the store hasn't " +
+            "checked them.",
+        fontWeight = FontWeight.Medium,
+    )
+    Text(
+        "If you say no, the app keeps the version it came with. You can change this any " +
+            "time at the bottom of the home screen.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button(onClick = { onAnswer(true) }) { Text("Yes, update daily") }
+        Button(onClick = { onAnswer(false) }) { Text("No, thanks") }
+    }
+}
+
 /** Shown when the app is opened from its icon: how to use it, and a box to paste a link. */
 @Composable
-fun HomeScreen(onFind: (String) -> Unit) {
+fun HomeScreen(
+    onFind: (String) -> Unit,
+    autoUpdate: Boolean,
+    onAutoUpdateChange: (Boolean) -> Unit,
+) {
     var typed by rememberSaveable { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
@@ -264,6 +318,22 @@ fun HomeScreen(onFind: (String) -> Unit) {
             clipboard.getText()?.text?.let { typed = it.trim(); problem = null }
         }) { Text("Paste") }
         Button(onClick = { find() }, enabled = typed.isNotBlank()) { Text("Find videos") }
+    }
+
+    // The daily engine update, which the person chose on first launch.
+    var updateOn by remember { mutableStateOf(autoUpdate) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Update the download engine daily", fontWeight = FontWeight.Medium)
+            Text(
+                "Fetches the newest yt-dlp from its makers. Not checked by your app store.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Switch(checked = updateOn, onCheckedChange = { updateOn = it; onAutoUpdateChange(it) })
     }
 }
 
