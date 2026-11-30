@@ -1,0 +1,2 @@
+First release for F-Droid and IzzyOnDroid.
+• Daily download engine updates are now off unless you say yes, and you can switch them on or off on the home screen.

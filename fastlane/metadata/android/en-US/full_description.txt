@@ -1,0 +1,33 @@
+Keepframe saves videos from web pages to your phone so you can watch them later, even without internet.
+
+It's made for videos you have the right to keep: clips you posted yourself, videos friends and family share with you, and videos published under a Creative Commons or public domain licence.
+
+<b>How it works</b>
+<ul>
+<li>In any app, tap Share on a post or page and choose Keepframe.</li>
+<li>Or open Keepframe and paste a link to a web page.</li>
+<li>Keepframe looks for the videos on the page. If there are several, tick the ones you want.</li>
+<li>Pick a quality (Best, 1080p, 720p, 480p or 360p). Lower qualities make smaller files.</li>
+<li>Tap Download. Videos are saved to your gallery in Movies &gt; Keepframe.</li>
+</ul>
+
+<b>Handy touches</b>
+<ul>
+<li>Downloads carry on in the background, with a notification showing progress.</li>
+<li>Cancel any download from the app or from the notification.</li>
+<li>Tap the "Video saved" notification to watch straight away.</li>
+<li>Remembers your favourite quality.</li>
+</ul>
+
+<b>Private by design</b>
+<ul>
+<li>No accounts and no logins. Keepframe never asks for your passwords.</li>
+<li>No ads, no analytics, no tracking. Nothing about you is collected.</li>
+<li>Links go straight from your phone to the web page.</li>
+</ul>
+
+<b>Download engine updates</b>
+Keepframe uses yt-dlp, a free download engine, to find videos. Websites change often, so on first launch the app asks whether it may download the newest yt-dlp from its makers once a day. These updates don't go through this app store's checks. It's off unless you say yes, and you can switch it off again on the home screen.
+
+<b>Please respect creators</b>
+Only save videos you made yourself or have permission to save. Downloading someone else's video without permission may break copyright law and the website's rules. Videos that are private or need a login can't be saved, and some websites aren't supported.
