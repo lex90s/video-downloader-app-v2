@@ -8,6 +8,8 @@ Keepframe ("the app") is an Android app made by an independent developer ("I", "
 
 Keepframe does not collect, store, sell or share any personal information. It has no accounts, no logins, no analytics, no advertising and no tracking.
 
+_This policy is for the ad-free version (for example from F-Droid). The version with ads, from Uptodown, APKPure or Aptoide, has its own policy: `privacy-policy-ads.md`._
+
 ## What the app does with the links you give it
 
 When you share a link to Keepframe or paste one into it, the app connects **directly from your phone** to that web page to find the videos on it, show their titles and preview pictures, and download the ones you choose. The link is not sent to me or to any server I run. The website you connect to can see the same things it sees when you visit it in a browser, such as your IP address, under that website's own privacy policy.
