@@ -33,7 +33,7 @@ import com.startapp.sdk.adsbase.StartAppSDK
  * While this is empty, the app shows a grey "Ad space" box instead of an ad,
  * so you can see where the ad will go.
  */
-const val START_IO_APP_ID = ""
+const val START_IO_APP_ID = "211849427"
 
 object Ads {
     private var started = false
