@@ -33,6 +33,15 @@ An Android app that saves videos from web pages using the phone's **Share** butt
 
 In `app/build.gradle.kts`, raise `versionCode` by 1 (for example 5 to 6) and change `versionName` (for example "1.0" to "1.1"). App stores refuse an update whose `versionCode` isn't higher than the last one.
 
+## Two versions: with and without ads
+
+The same code builds two versions. **foss** has no ads and no ad library; it's the default and the
+one F-Droid builds. **ads** adds one small Start.io banner at the bottom of the screen, for
+Uptodown, APKPure and Aptoide. Pick one in Android Studio under **Build > Select Build Variant**.
+The ad code lives only in `app/src/ads/`; `app/src/foss/` has an empty stand-in.
+`store-listing/ads-version-steps.md` explains testing, the Start.io App ID, and building the
+signed APK, click by click.
+
 ## F-Droid
 
 The store texts and pictures F-Droid shows are in `fastlane/metadata/android/en-US/`. `store-listing/f-droid-steps.md` explains how to get the app listed, click by click.
@@ -57,6 +66,8 @@ Keepframe is free software under the GNU General Public License, version 3 or la
 | `app/src/main/java/.../DownloadService.kt` | Runs downloads in the background, one at a time. |
 | `app/src/main/java/.../DownloadTracker.kt` | Shares each download's progress between the background service and the screen. |
 | `app/src/main/java/.../DownloadViewModel.kt` | Finds the videos on a link, starts the chosen downloads and follows their progress for the screen. |
+| `app/src/ads/java/.../Ads.kt` | The ad banner and Start.io setup (ads version only). Your Start.io App ID goes here. |
+| `app/src/foss/java/.../Ads.kt` | The ad-free stand-in: shows nothing (F-Droid version). |
 | `app/src/main/java/.../Notifications.kt` | The "Downloading", "Video saved" and "Couldn't download" notifications. |
 | `app/src/main/res/values/strings.xml` | The app's name. Change it here and it changes everywhere. |
 | `app/build.gradle.kts` | App settings: ID, version, supported Android versions, libraries. |

@@ -30,6 +30,26 @@ android {
         }
     }
 
+    // Two versions of the app from the same code ("build flavors"). Pick which
+    // one Android Studio builds under Build > Select Build Variant:
+    //  - foss: no ads, no ad library. F-Droid builds this one. Its files are
+    //    in src/foss/. It's the default.
+    //  - ads: the same app plus one small Start.io banner, for Uptodown,
+    //    APKPure and Aptoide. Its files are in src/ads/.
+    // Everything in src/main/ is shared, so every fix lands in both.
+    flavorDimensions += "store"
+    productFlavors {
+        create("foss") {
+            dimension = "store"
+            isDefault = true
+        }
+        create("ads") {
+            dimension = "store"
+            // Shows as "1.1-ads" under the app's details, so you can tell them apart.
+            versionNameSuffix = "-ads"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -82,4 +102,9 @@ dependencies {
     // Coil shows each found video's preview picture in the "Find videos" list.
     implementation(libs.coil.compose)
     debugImplementation(libs.androidx.ui.tooling)
+
+    // The Start.io ad library, ONLY in the "ads" version. It's written out here
+    // instead of in libs.versions.toml so F-Droid's scanner can see straight
+    // away that the "foss" version it builds doesn't use it.
+    "adsImplementation"("com.startapp:inapp-sdk:5.5.2")
 }

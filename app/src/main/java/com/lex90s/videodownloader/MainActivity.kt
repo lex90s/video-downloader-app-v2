@@ -49,6 +49,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,7 +119,27 @@ class MainActivity : ComponentActivity() {
             // icons at the top always contrast with the background.
             val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
             MaterialTheme(colorScheme = colors) {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                var noticeAccepted by remember {
+                    mutableStateOf(prefs.getBoolean(NOTICE_ACCEPTED, false))
+                }
+                // Asked once, right after the notice: may the app update
+                // its download engine by itself? (See [UpdateQuestion].)
+                var updateAnswered by remember {
+                    mutableStateOf(prefs.contains(Downloader.AUTO_UPDATE))
+                }
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    // One small ad strip at the bottom, only in the "ads" version
+                    // and never on the first-launch questions (the ad network
+                    // only starts once they're answered). In the F-Droid ("foss")
+                    // version both Ads.start and AdBanner do nothing. See Ads.kt.
+                    bottomBar = {
+                        if (noticeAccepted && updateAnswered) {
+                            LaunchedEffect(Unit) { Ads.start(this@MainActivity) }
+                            AdBanner()
+                        }
+                    },
+                ) { innerPadding ->
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -126,14 +147,6 @@ class MainActivity : ComponentActivity() {
                             .padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        var noticeAccepted by remember {
-                            mutableStateOf(prefs.getBoolean(NOTICE_ACCEPTED, false))
-                        }
-                        // Asked once, right after the notice: may the app update
-                        // its download engine by itself? (See [UpdateQuestion].)
-                        var updateAnswered by remember {
-                            mutableStateOf(prefs.contains(Downloader.AUTO_UPDATE))
-                        }
                         if (!noticeAccepted) {
                             RightsNotice(onAccept = {
                                 prefs.edit().putBoolean(NOTICE_ACCEPTED, true).apply()

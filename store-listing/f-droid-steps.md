@@ -62,4 +62,15 @@ For every later version: raise `versionCode` and `versionName` in `app/build.gra
 
 4. Click **Create issue**. A volunteer will reply there, sometimes after weeks. Check back now and then, and send Claude anything they ask.
 
+## 6. Tell F-Droid to build the ad-free version
+
+The app now has two versions (see `ads-version-steps.md`). F-Droid must build **foss**, the one
+without ads. Add this comment to your F-Droid request issue on GitLab (or include it in a new one):
+
+```
+Update: the app now has two Gradle product flavors. Please build the "foss" flavor
+(gradle: [foss]). It has no ad SDK and no non-free dependencies. The "ads" flavor
+(Start.io, declared only as adsImplementation) is for other stores and should not be built.
+```
+
 F-Droid signs the app with its own key. Someone who installed your own app file has to uninstall it before installing the F-Droid one.
