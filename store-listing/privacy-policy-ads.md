@@ -42,7 +42,7 @@ The app does not ask for your location, contacts, camera, microphone, files outs
 
 ## Children
 
-Keepframe is not directed at children under 13, and I don't collect information from anyone.
+Keepframe is not directed at children under 13.
 
 ## Changes to this policy
 
