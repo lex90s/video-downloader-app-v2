@@ -18,32 +18,29 @@ Keepframe: Video Saver
 ## Short description (80 characters max)
 
 ```
-Save videos you own or have permission to keep, and watch them offline.
+Save videos and watch them offline.
 ```
 
 ## Full description (4,000 characters max)
 
 ```
-Keepframe saves videos from web pages to your phone so you can watch them later, even without internet.
-
-It's made for videos you have the right to keep: clips you posted yourself, videos friends and family share with you, and videos published under a Creative Commons or public domain licence.
+Keepframe saves videos from web pages to your phone so you can watch them later.
 
 HOW IT WORKS
 • In any app, tap Share on a post or page and choose Keepframe.
 • Or open Keepframe and paste a link to a web page.
 • Keepframe looks for the videos on the page. If there are several, tick the ones you want.
 • Pick a quality (Best, 1080p, 720p, 480p or 360p). Lower qualities make smaller files.
-• Tap Download. Videos are saved to your gallery in Movies > Keepframe.
+• Tap Download. Videos are saved to your gallery in the Keepframe folder.
 
 HANDY TOUCHES
 • Downloads carry on in the background, with a notification showing progress.
 • Cancel any download from the app or from the notification.
 • Tap the "Video saved" notification to watch straight away.
-• Remembers your favourite quality.
+• Remembers your favourite video quality.
 
 PRIVATE BY DESIGN
 • No accounts and no logins. Keepframe never asks for your passwords.
-• No ads, no analytics, no tracking. Nothing about you is collected.
 • Links go straight from your phone to the web page, never through our servers.
 
 PLEASE RESPECT CREATORS
