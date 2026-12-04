@@ -6,7 +6,7 @@ Keepframe ("the app") is an Android app made by an independent developer ("I", "
 
 ## The short version
 
-This version of Keepframe (from Uptodown, APKPure or Aptoide) shows one small ad at the bottom of the screen. The ads come from the ad network **Start.io**, which collects some information from your phone to choose and count ads. I don't collect anything myself: no accounts, no logins, no analytics of my own. The ad-free version (from F-Droid) has no ads and collects nothing.
+This version of Keepframe (from Uptodown, APKPure or Aptoide) shows one small ad at the bottom of the screen. The ads come from the ad network **Start.io**, which collects some information from your phone to choose and count ads. I don't collect anything myself: no accounts, no logins, no analytics of my own.
 
 ## Ads
 
@@ -14,7 +14,6 @@ The ad strip is provided by Start.io (Start.io Inc.). To show and count ads, the
 
 - If you are in the European Economic Area or the UK, the app asks for your consent before personalised ads are shown.
 - You can reset or delete your advertising ID, or turn off ad personalisation, in your phone's **Settings > Privacy > Ads** (the name varies by phone).
-- If you don't want ads at all, use the ad-free version from F-Droid.
 
 The links you give the app are never sent to me or to Start.io.
 
@@ -24,11 +23,9 @@ When you share a link to Keepframe or paste one into it, the app connects **dire
 
 ## What is stored on your phone
 
-- **Videos you download** are saved to your phone's gallery, in the folder Movies > Keepframe. You can delete them at any time with your gallery or files app.
+- **Videos you download** are saved to your phone's gallery in the Keepframe folder. You can delete them at any time with your gallery or files app.
 - **Your settings**: the video quality you last picked, and that you accepted the first-launch notice. These stay on your phone and are deleted when you uninstall the app.
 - **Temporary files** used while a video downloads are kept in the app's private storage and deleted when the download ends.
-
-None of this leaves your phone.
 
 ## Permissions the app uses
 
