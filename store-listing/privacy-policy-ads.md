@@ -47,4 +47,4 @@ If this policy changes, the new version will be posted at this address with a ne
 
 ## Contact
 
-Questions about this policy: **[YOUR CONTACT EMAIL]**
+Questions about this policy: support@keepframe.vip
