@@ -1,4 +1,4 @@
-# Keepframe Privacy Policy (version with ads)
+# Keepframe Privacy Policy
 
 _Last updated: 1 December 2026_
 
