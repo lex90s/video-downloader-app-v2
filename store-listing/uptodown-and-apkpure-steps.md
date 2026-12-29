@@ -26,16 +26,16 @@ Every fix lands in all three. Never upload the **foss** file to Uptodown.
 6. If it all works, merge the pull request. Then check out the default branch and click
    **Git > Update Project**.
 
-## 2. Build the two files
+## 2. Build the file to upload
 
 1. Click **Build > Generate Signed App Bundle or APK…**, choose **APK**, click **Next**.
 2. Click **Choose existing…** and pick `keepframe-upload.jks`. It must be the **same key** as last
    time, or phones refuse the APKPure update. Type both passwords and click **Next**.
-3. Under **Build Variants**, select **fossRelease** and **uptodownRelease** (hold Ctrl, or Cmd on a
-   Mac, to select both). Click **Create**.
-4. When it's done, you'll find the files here. Rename them so you can't mix them up:
+3. Under **Build Variants**, select **fossRelease** for APKPure, or **uptodownRelease** for Uptodown.
+   Click **Create**.
+4. When it's done, you'll find the file here. Rename it so you can't mix them up:
    - `app/foss/release/app-foss-release.apk` → `keepframe-1.2-apkpure.apk`
-   - `app/uptodown/release/app-uptodown-release.apk` → `keepframe-1.2-uptodown.apk`
+   - `app/uptodown/release/app-uptodown-release.apk` → `keepframe-uptodown.apk`
 
 ## 3. Update APKPure
 
@@ -47,13 +47,18 @@ Every fix lands in all three. Never upload the **foss** file to Uptodown.
 5. Once 1.2 is live, change the privacy policy link to
    https://github.com/lex90s/video-downloader-app-v2/blob/claude/project-thread-8f8t1y/store-listing/privacy-policy.md
 
-## 4. Resubmit to Uptodown
+## 4. Resubmit to Uptodown (later, with the video library)
 
-First read the message Uptodown sent about the rejection. If it gives a reason other than paid
-content, fix that too before you resubmit.
+**Wait for the video library before you do this.** Uptodown rejected 1.1 for not meeting its minimum
+quality standards, which means it wants the app to offer more than similar apps do. Its rules say that a
+new review of the same app won't change the decision, and neither will a new description or new
+screenshots. Blocking YouTube and Patreon removes another possible reason for rejection, but isn't
+enough by itself. APKPure (step 3) doesn't need to wait.
+
+Once the library is merged, build a fresh **uptodownRelease** file (step 2), then:
 
 1. Sign in at https://developers.uptodown.com and open Keepframe. A rejected app can be edited again.
-2. Add a new version and upload `keepframe-1.2-uptodown.apk`. The app goes back to **Draft**.
+2. Add a new version and upload `keepframe-uptodown.apk`. The app goes back to **Draft**.
 3. Replace the description with the text in `store-listing/uptodown-description.md`.
 4. Change **ads** to **No**, and use the same privacy policy link as in step 3.5 above.
 5. Click **Submit for review**.
