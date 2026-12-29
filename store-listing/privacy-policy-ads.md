@@ -6,7 +6,7 @@ Keepframe ("the app") is an Android app made by an independent developer ("I", "
 
 ## The short version
 
-This version of Keepframe (from Uptodown, APKPure or Aptoide) shows one small ad at the bottom of the screen. The ads come from the ad network **Start.io**, which collects some information from your phone to choose and count ads. I don't collect anything myself: no accounts, no logins, no analytics of my own.
+This policy is for the version of Keepframe with ads (1.1 from APKPure). It shows one small ad at the bottom of the screen. The ads come from the ad network **Start.io**, which collects some information from your phone to choose and count ads. I don't collect anything myself: no accounts, no logins, no analytics of my own.
 
 ## Ads
 

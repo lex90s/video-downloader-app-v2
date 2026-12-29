@@ -1,5 +1,8 @@
 # The version with ads (Uptodown, APKPure, Aptoide)
 
+> **Not in use since version 1.2.** The stores now get versions without ads: follow
+> `uptodown-and-apkpure-steps.md` instead. This guide is kept for when the banner comes back.
+
 Keepframe now comes in two versions, built from the same code:
 
 | Version | Ads | Where it goes | Its own files |

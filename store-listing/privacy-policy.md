@@ -1,6 +1,6 @@
 # Keepframe Privacy Policy
 
-_Last updated: 28 November 2026_
+_Last updated: 29 December 2026_
 
 Keepframe ("the app") is an Android app made by an independent developer ("I", "me"). This policy explains what happens to your information when you use the app.
 
@@ -8,7 +8,7 @@ Keepframe ("the app") is an Android app made by an independent developer ("I", "
 
 Keepframe does not collect, store, sell or share any personal information. It has no accounts, no logins, no analytics, no advertising and no tracking.
 
-_This policy is for the ad-free version (for example from F-Droid). The version with ads, from Uptodown, APKPure or Aptoide, has its own policy: `privacy-policy-ads.md`._
+_This policy is for the versions without ads: every version from 1.2 on, and all versions from F-Droid. Version 1.1 from APKPure showed ads and has its own policy: `privacy-policy-ads.md`._
 
 ## What the app does with the links you give it
 
@@ -40,4 +40,4 @@ If this policy changes, the new version will be posted at this address with a ne
 
 ## Contact
 
-Questions about this policy: **[YOUR CONTACT EMAIL]**
+Questions about this policy: support@keepframe.vip

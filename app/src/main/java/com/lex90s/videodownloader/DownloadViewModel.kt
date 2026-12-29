@@ -80,7 +80,9 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         if (link == url) return
         close()
         url = link
-        if (SharedLink.isSinglePostSite(link)) {
+        if (BlockedSites.isBlocked(link)) {
+            find = FindState.Done(FindResult.OnlyBlocked)
+        } else if (SharedLink.isSinglePostSite(link)) {
             // Links from the big social media apps point at one post, so
             // there's nothing to choose from: show the Download button straight away.
             // (A post with several videos still saves all of them.)

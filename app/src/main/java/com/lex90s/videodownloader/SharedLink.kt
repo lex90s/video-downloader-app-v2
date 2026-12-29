@@ -34,11 +34,20 @@ object SharedLink {
 
     /** Returns the website part of [url], e.g. "vm.tiktok.com", or null if there isn't one. */
     private fun hostOf(url: String): String? =
-        Regex("""^https?://([^/:?#]+)""", RegexOption.IGNORE_CASE)
-            .find(url)?.groupValues?.get(1)?.lowercase()
+        Regex("""^https?://([^/?#\\]+)""", RegexOption.IGNORE_CASE)
+            .find(url)?.groupValues?.get(1)
+            ?.substringAfterLast('@') // drop a "name:password@" part
+            ?.substringBefore(':') // drop a port number
+            ?.trimEnd('.')?.lowercase()
 
     /** True if [host] is [domain] itself or one of its sub-sites, e.g. "vm.tiktok.com". */
     private fun isSite(host: String, domain: String) = host == domain || host.endsWith(".$domain")
+
+    /** True if [url] is an address on [domain] or one of its sub-sites. */
+    fun isFrom(url: String, domain: String): Boolean {
+        val host = hostOf(url) ?: return false
+        return isSite(host, domain)
+    }
 
     /**
      * True if [url] is from a site whose links always point at one post (the

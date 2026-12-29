@@ -19,8 +19,8 @@ android {
         targetSdk = 36
         // Raise versionCode by 1 for every version you upload to a store.
         // versionName is what people see in the store.
-        versionCode = 6
-        versionName = "1.1"
+        versionCode = 7
+        versionName = "1.2"
 
         // The download engine includes separate versions for each kind of phone
         // processor. Only keep the ones we need, so the app stays smaller:
@@ -30,24 +30,37 @@ android {
         }
     }
 
-    // Two versions of the app from the same code ("build flavors"). Pick which
+    // Three versions of the app from the same code ("build flavors"). Pick which
     // one Android Studio builds under Build > Select Build Variant:
-    //  - foss: no ads, no ad library. F-Droid builds this one. Its files are
-    //    in src/foss/. It's the default.
-    //  - ads: the same app plus one small Start.io banner, for Uptodown,
-    //    APKPure and Aptoide. Its files are in src/ads/.
-    // Everything in src/main/ is shared, so every fix lands in both.
+    //  - foss: no ads, downloads from every site. For APKPure and F-Droid.
+    //    It's the default. F-Droid needs it to keep this name.
+    //  - uptodown: no ads, and refuses YouTube and Patreon. For Uptodown only.
+    //  - ads: like foss, plus one small Start.io banner. Not used at the
+    //    moment, kept for when the banner comes back.
+    // Everything in src/main/ is shared, so every fix lands in all of them.
     flavorDimensions += "store"
     productFlavors {
         create("foss") {
             dimension = "store"
             isDefault = true
+            buildConfigField("boolean", "BLOCK_PAID_SITES", "false")
+        }
+        create("uptodown") {
+            dimension = "store"
+            // Shows as "1.2-uptodown" under the app's details, so you can tell them apart.
+            versionNameSuffix = "-uptodown"
+            // Turns on the block for YouTube and Patreon. See BlockedSites.kt.
+            buildConfigField("boolean", "BLOCK_PAID_SITES", "true")
         }
         create("ads") {
             dimension = "store"
-            // Shows as "1.1-ads" under the app's details, so you can tell them apart.
             versionNameSuffix = "-ads"
+            buildConfigField("boolean", "BLOCK_PAID_SITES", "false")
         }
+    }
+    sourceSets {
+        // The Uptodown version has no ads either, so it shares foss's empty Ads.kt.
+        getByName("uptodown") { java.srcDir("src/foss/java") }
     }
 
     buildTypes {
@@ -65,6 +78,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // Lets the code read BLOCK_PAID_SITES, set for each version above.
+        buildConfig = true
     }
     // Android Studio normally hides a list of the app's libraries inside the
     // app file, readable only by Google. F-Droid and IzzyOnDroid ask apps to
