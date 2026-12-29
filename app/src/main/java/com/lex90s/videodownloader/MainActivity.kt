@@ -333,6 +333,10 @@ fun HomeScreen(
         Button(onClick = { find() }, enabled = typed.isNotBlank()) { Text("Find videos") }
     }
 
+    // Opens the video library. Only the Uptodown version has one; in the
+    // others this shows nothing. See Library.kt.
+    LibraryButton()
+
     // The daily engine update, which the person chose on first launch.
     var updateOn by remember { mutableStateOf(autoUpdate) }
     Row(

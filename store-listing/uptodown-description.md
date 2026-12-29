@@ -1,6 +1,7 @@
 # Uptodown description
 
-Use this text only for the Uptodown version, because it says what that version blocks.
+Use this text only for the Uptodown version, because it says what that version blocks
+and describes the video library, which only that version has.
 
 ```
 Keepframe saves videos from web pages to your phone so you can watch them later, even without internet. It's made for videos you have the right to keep: clips you posted yourself, videos friends and family share with you, and videos published under a Creative Commons or public domain licence.
@@ -10,6 +11,12 @@ HOW IT WORKS
 • Keepframe lists the videos on the page, with titles and preview pictures. Tick the ones you want.
 • Pick a quality (Best, 1080p, 720p, 480p or 360p) and tap Download.
 • Downloads carry on in the background, and videos are saved to your gallery.
+
+YOUR VIDEO LIBRARY
+• Every video you save appears under "Your videos", ready to play inside the app.
+• Search by title or website, and sort videos into your own folders.
+• Forgot where a video came from? Open its original page with two taps.
+• It's optional: saving a video takes the same steps whether you use the library or not.
 
 WHAT IT DOESN'T DO
 • No downloads from YouTube or Patreon. Links to them are refused, including shortened links and their videos embedded in other pages.

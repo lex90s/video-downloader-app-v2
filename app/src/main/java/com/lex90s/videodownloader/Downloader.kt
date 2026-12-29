@@ -24,7 +24,7 @@ import java.io.File
 object Downloader {
 
     /** Folder inside the phone's "Movies" folder where videos are saved: the app's name. */
-    private fun galleryFolder(context: Context) = "Movies/" + context.getString(R.string.app_name)
+    internal fun galleryFolder(context: Context) = "Movies/" + context.getString(R.string.app_name)
 
     /** File types that count as videos when we look at what yt-dlp saved. */
     private val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mov", "webm", "mkv")
@@ -313,7 +313,10 @@ object Downloader {
             }
 
             onStatus("Saving to your gallery…")
-            videoFiles.map { saveToGallery(context, it) }
+            val saved = videoFiles.map { saveToGallery(context, it) }
+            // Uptodown version only: the library notes which page they came from.
+            Library.remember(context, url, saved)
+            saved
         } catch (e: CancellationException) {
             // Cancelled on purpose, so it's not an error to explain.
             throw e

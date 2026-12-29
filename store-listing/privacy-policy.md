@@ -18,6 +18,7 @@ When you share a link to Keepframe or paste one into it, the app connects **dire
 
 - **Videos you download** are saved to your phone's gallery, in the folder Movies > Keepframe. You can delete them at any time with your gallery or files app.
 - **Your settings**: the video quality you last picked, and that you accepted the first-launch notice. These stay on your phone and are deleted when you uninstall the app.
+- **Your video library** (only in the version from Uptodown): your folders, and the link of the page each video came from, so you can find it again. These stay on your phone and are deleted when you uninstall the app.
 - **Temporary files** used while a video downloads are kept in the app's private storage and deleted when the download ends.
 
 None of this leaves your phone.
