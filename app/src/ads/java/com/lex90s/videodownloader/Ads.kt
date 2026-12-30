@@ -19,10 +19,10 @@ import com.startapp.sdk.ads.banner.Banner
 import com.startapp.sdk.adsbase.StartAppAd
 import com.startapp.sdk.adsbase.StartAppSDK
 
-// The "ads" version of the app: the one for Uptodown, APKPure and Aptoide.
-// It shows a single small banner at the bottom of the screen, using the
+// The "ads" version of the app. Not published at the moment: since version 1.2
+// the stores get versions without ads, and this one is kept for later. It shows a single small banner at the bottom of the screen, using the
 // Start.io ad network. No pop-up ads, no full-screen ads, no ads when the app
-// opens or closes. The F-Droid ("foss") version uses src/foss/.../Ads.kt instead,
+// opens or closes. The other versions use src/foss/.../Ads.kt instead,
 // which shows nothing.
 
 /**

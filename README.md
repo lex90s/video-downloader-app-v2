@@ -33,14 +33,16 @@ An Android app that saves videos from web pages using the phone's **Share** butt
 
 In `app/build.gradle.kts`, raise `versionCode` by 1 (for example 5 to 6) and change `versionName` (for example "1.0" to "1.1"). App stores refuse an update whose `versionCode` isn't higher than the last one.
 
-## Two versions: with and without ads
+## Three versions
 
-The same code builds two versions. **foss** has no ads and no ad library; it's the default and the
-one F-Droid builds. **ads** adds one small Start.io banner at the bottom of the screen, for
-Uptodown, APKPure and Aptoide. Pick one in Android Studio under **Build > Select Build Variant**.
-The ad code lives only in `app/src/ads/`; `app/src/foss/` has an empty stand-in.
-`store-listing/ads-version-steps.md` explains testing, the Start.io App ID, and building the
-signed APK, click by click.
+The same code builds three versions. Pick one in Android Studio under **Build > Select Build Variant**.
+
+- **foss** (the default): no ads, no ad library. For APKPure and F-Droid.
+- **uptodown**: no ads, and refuses YouTube and Patreon links, because Uptodown doesn't accept apps
+  that download from services with paid content. The rules are in `BlockedSites.kt`.
+- **ads**: like foss plus one small Start.io banner. Not published at the moment, kept for later.
+
+`store-listing/uptodown-and-apkpure-steps.md` explains testing, building and uploading, click by click.
 
 ## F-Droid
 
@@ -61,13 +63,14 @@ Keepframe is free software under the GNU General Public License, version 3 or la
 | `app/src/main/AndroidManifest.xml` | Tells Android the app's name and icon, and that it accepts shared links. |
 | `app/src/main/java/.../MainActivity.kt` | The screen you see. |
 | `app/src/main/java/.../SharedLink.kt` | Finds the link in shared text and works out which site it's from. |
+| `app/src/main/java/.../BlockedSites.kt` | The sites the Uptodown version refuses. Does nothing in the other versions. |
 | `app/src/main/java/.../Downloader.kt` | Lists the videos on a page, downloads them with yt-dlp and saves them to the gallery. |
 | `app/src/main/java/.../Quality.kt` | The quality choices (Best, 1080p … 360p) and remembering the last one picked. |
 | `app/src/main/java/.../DownloadService.kt` | Runs downloads in the background, one at a time. |
 | `app/src/main/java/.../DownloadTracker.kt` | Shares each download's progress between the background service and the screen. |
 | `app/src/main/java/.../DownloadViewModel.kt` | Finds the videos on a link, starts the chosen downloads and follows their progress for the screen. |
 | `app/src/ads/java/.../Ads.kt` | The ad banner and Start.io setup (ads version only). Your Start.io App ID goes here. |
-| `app/src/foss/java/.../Ads.kt` | The ad-free stand-in: shows nothing (F-Droid version). |
+| `app/src/foss/java/.../Ads.kt` | The ad-free stand-in: shows nothing (foss and uptodown versions). |
 | `app/src/main/java/.../Notifications.kt` | The "Downloading", "Video saved" and "Couldn't download" notifications. |
 | `app/src/main/res/values/strings.xml` | The app's name. Change it here and it changes everywhere. |
 | `app/build.gradle.kts` | App settings: ID, version, supported Android versions, libraries. |

@@ -42,6 +42,9 @@ object Downloader {
     /** Internal note used when a post turns out to have no video in it. */
     private const val NO_VIDEO = "yt-dlp finished but saved no video file."
 
+    /** Internal note used when a video is from a site this version doesn't download from. */
+    private const val BLOCKED = "This video is from a blocked site."
+
     /** Most videos we list from one page, so a huge page doesn't take forever. */
     private const val MAX_FOUND = 200
 
@@ -89,6 +92,7 @@ object Downloader {
      * opening each one.
      */
     suspend fun findVideos(context: Context, url: String): FindResult = withContext(Dispatchers.IO) {
+        if (BlockedSites.leadsToBlockedSite(url)) return@withContext FindResult.OnlyBlocked
         prepare(context)
         updateIfDue(context)
 
@@ -124,6 +128,7 @@ object Downloader {
 
         // The link is a single video.
         if (type != "playlist" && type != "multi_video") {
+            if (BlockedSites.isBlocked(page)) return FindResult.OnlyBlocked
             return FindResult.One(item = null, title = page.textOrNull("title"))
         }
 
@@ -131,8 +136,13 @@ object Downloader {
         // (starting at 1) is how we later tell yt-dlp which ones to download.
         val entries = page.optJSONArray("entries") ?: return FindResult.NoneFound
         val found = mutableListOf<FoundVideo>()
+        var skippedBlocked = false
         for (i in 0 until entries.length()) {
             val entry = entries.optJSONObject(i) ?: continue
+            if (BlockedSites.isBlocked(entry)) {
+                skippedBlocked = true
+                continue
+            }
             val number = found.size + 1
             // Videos embedded from other sites often have no title until opened,
             // so they're named by number instead, e.g. "Video 3".
@@ -152,6 +162,7 @@ object Downloader {
         }
 
         return when {
+            found.isEmpty() && skippedBlocked -> FindResult.OnlyBlocked
             found.isEmpty() -> FindResult.NoneFound
             found.size == 1 -> FindResult.One(item = found[0].item, title = found[0].title)
             else -> FindResult.Several(found)
@@ -237,6 +248,9 @@ object Downloader {
 
         try {
             onStatus("Finding the video…")
+            // The screen already refuses blocked sites, but check here too, for
+            // links that skip the "Find videos" step.
+            if (BlockedSites.leadsToBlockedSite(url)) throw Exception(BLOCKED)
 
             // Most sites: give yt-dlp the shared link and let it find the video.
             // Tumblr: yt-dlp's Tumblr support is currently broken (Tumblr hangs
@@ -254,6 +268,7 @@ object Downloader {
             // videos, then complains that the photos "have no video". So we note
             // the error, and only give up if no video file was saved at all.
             var engineError: Exception? = null
+            var engineOutput = ""
             links.forEachIndexed { index, link ->
                 // Stop here if Cancel was pressed (a Tumblr post can hold several videos).
                 ensureActive()
@@ -270,12 +285,13 @@ object Downloader {
                         link, workFolder, fileName,
                         isTumblr = tumblrPost != null, item = item, quality = quality,
                     )
-                    YoutubeDL.getInstance().execute(request, processId) { progress, _, _ ->
+                    val response = YoutubeDL.getInstance().execute(request, processId) { progress, _, _ ->
                         if (progress > 0f) {
                             onStatus("Downloading…")
                             onProgress(progress)
                         }
                     }
+                    engineOutput += response.out.orEmpty()
                 } catch (e: Exception) {
                     engineError = e
                 }
@@ -291,6 +307,8 @@ object Downloader {
                 .orEmpty()
 
             if (videoFiles.isEmpty()) {
+                // yt-dlp's words for skipping a video because of the engine filter.
+                if (engineOutput.contains("does not pass filter")) throw Exception(BLOCKED)
                 throw engineError ?: Exception(NO_VIDEO)
             }
 
@@ -352,6 +370,8 @@ object Downloader {
             }
             // If one item in a post fails, carry on with the others.
             addOption("--ignore-errors")
+            // Uptodown version only: skip videos from the blocked sites.
+            if (BlockedSites.isOn) addOption("--match-filters", BlockedSites.engineFilter)
             addOption("-o", File(workFolder, fileName).absolutePath)
         }
 
@@ -390,6 +410,8 @@ object Downloader {
         val needsLogin = text.contains("login", ignoreCase = true) ||
             text.contains("cookies", ignoreCase = true)
         return when {
+            text.contains(BLOCKED) ->
+                "This app doesn't download videos from this website."
             needsLogin ->
                 "This video is only visible to logged-in users, so it can't be " +
                     "downloaded. Public videos from the same site should still work."
@@ -437,6 +459,8 @@ sealed interface FindResult {
     data class Several(val videos: List<FoundVideo>) : FindResult
     /** No videos on the page. */
     data object NoneFound : FindResult
+    /** Only videos from sites this version doesn't download from (see [BlockedSites]). */
+    data object OnlyBlocked : FindResult
 }
 
 /**

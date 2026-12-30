@@ -131,8 +131,8 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     // One small ad strip at the bottom, only in the "ads" version
                     // and never on the first-launch questions (the ad network
-                    // only starts once they're answered). In the F-Droid ("foss")
-                    // version both Ads.start and AdBanner do nothing. See Ads.kt.
+                    // only starts once they're answered). In the ad-free
+                    // versions both Ads.start and AdBanner do nothing. See Ads.kt.
                     bottomBar = {
                         if (noticeAccepted && updateAnswered) {
                             LaunchedEffect(Unit) { Ads.start(this@MainActivity) }
@@ -385,6 +385,15 @@ fun ColumnScope.LinkScreen(
         }
 
         is FindState.Done -> when (val result = find.result) {
+            FindResult.OnlyBlocked -> {
+                Text("This website isn't supported", fontWeight = FontWeight.Medium)
+                Text(
+                    "The app doesn't download videos from this website, or the only " +
+                        "videos on this page come from one it doesn't support.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
             FindResult.NoneFound -> {
                 Text("No videos found on this page", fontWeight = FontWeight.Medium)
                 Text(
