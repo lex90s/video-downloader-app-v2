@@ -92,6 +92,11 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
             // there's nothing to choose from: show the Download button straight away.
             // (A post with several videos still saves all of them.)
             find = FindState.Done(FindResult.One(item = null, title = null))
+        } else if (SharedLink.isSingleVideo(link)) {
+            // Also just one video, but slow to look up. Show the Download button
+            // straight away, and get started on the slow part in the meantime.
+            find = FindState.Done(FindResult.One(item = null, title = null))
+            Downloader.lookAhead(getApplication(), link)
         } else {
             findVideos()
         }

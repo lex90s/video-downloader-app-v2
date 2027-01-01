@@ -9,11 +9,17 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.YoutubeDLResponse
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import java.util.zip.ZipFile
 import kotlin.concurrent.read
@@ -212,7 +218,12 @@ object Downloader {
             throw DownloadException(friendlyError(e, url), technicalDetails = e.message.orEmpty())
         }
         try {
-            readFoundVideos(output)
+            readFoundVideos(output).also { result ->
+                // The link is the video itself: keep what was found for the download.
+                if (result is FindResult.One && result.item == null) {
+                    lastLookup = Lookup(url, output, System.currentTimeMillis())
+                }
+            }
         } catch (e: Exception) {
             throw DownloadException(
                 "Couldn't understand what was found on this page.",
@@ -220,6 +231,49 @@ object Downloader {
             )
         }
     }
+
+    /**
+     * Everything yt-dlp found out about the video at [url], as data (JSON).
+     * Working that out can be the slowest part of a download, so the download
+     * uses this instead of doing it all a second time.
+     */
+    private class Lookup(val url: String, val json: String, val time: Long)
+
+    /** The last single video that was looked up. */
+    @Volatile
+    private var lastLookup: Lookup? = null
+
+    /** Websites' video addresses stop working after a while, so don't use an old lookup. */
+    private const val LOOKUP_LASTS_MS = 30L * 60 * 1000
+
+    /** Look-ups started by [lookAhead] that are still running, by link. */
+    private val lookingAhead = ConcurrentHashMap<String, Deferred<Unit>>()
+    private val lookAheadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Starts looking up the video at [url] in the background, while the Download
+     * button is already on the screen. Nothing is downloaded. If it goes wrong,
+     * the download looks the video up itself, and explains any problem.
+     */
+    fun lookAhead(context: Context, url: String) {
+        if (lookingAhead.containsKey(url) || freshLookup(url) != null) return
+        val job = lookAheadScope.async(start = CoroutineStart.LAZY) {
+            try {
+                findVideos(context, url)
+            } catch (e: Exception) {
+                // See above.
+            } finally {
+                lookingAhead.remove(url)
+            }
+            Unit
+        }
+        lookingAhead[url] = job
+        job.start()
+    }
+
+    /** What was found out about [url], unless it's another link or too long ago. */
+    private fun freshLookup(url: String): Lookup? =
+        lastLookup?.takeIf { it.url == url && System.currentTimeMillis() - it.time < LOOKUP_LASTS_MS }
 
     /** Turns yt-dlp's list of what's on a page (JSON) into a [FindResult]. */
     internal fun readFoundVideos(json: String): FindResult {
@@ -357,6 +411,13 @@ object Downloader {
             // up on it), so we find the video files ourselves and give yt-dlp
             // their direct addresses instead. See Tumblr.kt.
             val tumblrPost = Tumblr.postOf(url)
+
+            // If this video is being looked up already, wait for that to finish.
+            lookingAhead[url]?.await()
+            // Save what was found in a file for yt-dlp.
+            val lookupFile = freshLookup(url)?.takeIf { item == null && tumblrPost == null }?.let {
+                File(workFolder, "lookup.json").apply { writeText(it.json) }
+            }
             val links = if (tumblrPost != null) {
                 Tumblr.findVideos(tumblrPost).ifEmpty { throw Exception(NO_VIDEO) }
             } else {
@@ -380,20 +441,34 @@ object Downloader {
                 } else {
                     "%(title).60B [%(id)s].%(ext)s"
                 }
-                try {
-                    val request = newRequest(
-                        link, workFolder, fileName,
-                        isTumblr = tumblrPost != null, item = item, quality = quality,
-                    )
-                    val response = run(request, processId) { progress, _, _ ->
-                        if (progress > 0f) {
-                            onStatus("Downloading…")
-                            onProgress(progress)
+                fun fetch(lookupFile: File?) {
+                    try {
+                        val request = newRequest(
+                            link, workFolder, fileName,
+                            isTumblr = tumblrPost != null, item = item, quality = quality,
+                            lookupFile = lookupFile,
+                        )
+                        val response = run(request, processId) { progress, _, _ ->
+                            if (progress > 0f) {
+                                onStatus("Downloading…")
+                                onProgress(progress)
+                            }
                         }
+                        engineOutput += response.out.orEmpty()
+                    } catch (e: Exception) {
+                        engineError = e
                     }
-                    engineOutput += response.out.orEmpty()
-                } catch (e: Exception) {
-                    engineError = e
+                }
+                fetch(lookupFile)
+                if (lookupFile != null && savedVideos(workFolder).isEmpty()) {
+                    // The video's address from the lookup may have stopped working.
+                    // Start again from the link, unless Cancel was pressed.
+                    ensureActive()
+                    lastLookup = null
+                    workFolder.listFiles()?.forEach { it.delete() }
+                    engineError = null
+                    onStatus("Finding the video…")
+                    fetch(null)
                 }
             }
 
@@ -401,10 +476,7 @@ object Downloader {
             // that as an error, and don't put a half-finished video in the gallery.
             ensureActive()
 
-            val videoFiles = workFolder.listFiles()
-                ?.filter { it.isFile && it.extension.lowercase() in VIDEO_EXTENSIONS }
-                ?.sortedBy { it.name }
-                .orEmpty()
+            val videoFiles = savedVideos(workFolder)
 
             if (videoFiles.isEmpty()) {
                 // yt-dlp's words for skipping a video because of the engine filter.
@@ -428,6 +500,12 @@ object Downloader {
         }
     }
 
+    /** The finished videos yt-dlp saved in [folder]. */
+    private fun savedVideos(folder: File): List<File> = folder.listFiles()
+        ?.filter { it.isFile && it.extension.lowercase() in VIDEO_EXTENSIONS }
+        ?.sortedBy { it.name }
+        .orEmpty()
+
     /**
      * Stops the yt-dlp started with [processId], for the Cancel button.
      * Does nothing if it isn't running (for example, it's still waiting its turn).
@@ -448,8 +526,11 @@ object Downloader {
         isTumblr: Boolean,
         item: Int?,
         quality: Quality,
+        lookupFile: File?,
     ) =
-        YoutubeDLRequest(link).apply {
+        // With a lookup file, the file says which video to download, so the link isn't given.
+        (if (lookupFile == null) YoutubeDLRequest(link) else YoutubeDLRequest(emptyList())).apply {
+            if (lookupFile != null) addOption("--load-info-json", lookupFile.absolutePath)
             // Best quality that plays everywhere (MP4), joining video and
             // sound if the site keeps them separate.
             addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
@@ -524,7 +605,8 @@ object Downloader {
             text.contains("Unsupported URL", ignoreCase = true) ->
                 "This website isn't supported."
             text.contains("Unable to resolve host", ignoreCase = true) ||
-                text.contains("Failed to resolve", ignoreCase = true) ->
+                text.contains("Failed to resolve", ignoreCase = true) ||
+                text.contains("No address associated", ignoreCase = true) ->
                 "Couldn't connect. Check your internet connection and try again."
             text.contains("HTTP 404", ignoreCase = true) ||
                 text.contains("HTTP Error 404", ignoreCase = true) ->

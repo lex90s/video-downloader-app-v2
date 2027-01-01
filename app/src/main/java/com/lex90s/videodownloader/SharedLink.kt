@@ -60,6 +60,25 @@ object SharedLink {
         return SINGLE_POST_DOMAINS.any { isSite(host, it) }
     }
 
+    /**
+     * True if [url] points at exactly one YouTube video. Links to channels and
+     * playlists, or to a video inside a playlist, aren't: those show a list.
+     */
+    fun isSingleVideo(url: String): Boolean {
+        val host = hostOf(url) ?: return false
+        val path = url.substringAfter("://").substringAfter('/', "").substringBefore('#')
+        val page = path.substringBefore('?').trimEnd('/')
+        val settings = path.substringAfter('?', "").split('&')
+        if (settings.any { it.startsWith("list=") }) return false
+        return when {
+            isSite(host, "youtu.be") -> page.isNotEmpty() && '/' !in page
+            isSite(host, "youtube.com") ->
+                (page == "watch" && settings.any { it.startsWith("v=") && it.length > 2 }) ||
+                    Regex("(shorts|live)/[^/]+").matches(page)
+            else -> false
+        }
+    }
+
     private val SINGLE_POST_DOMAINS =
         listOf("tiktok.com", "instagram.com", "x.com", "twitter.com", "tumblr.com")
 }

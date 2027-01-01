@@ -36,22 +36,23 @@ Every fix lands in all three. Never upload the **foss** file to Uptodown.
 ## 2. Build the file to upload
 
 1. Click **Build > Generate Signed App Bundle or APK…**, choose **APK**, click **Next**.
-2. Click **Choose existing…** and pick `keepframe-upload.jks`. It must be the **same key** as last
+2. Click **Choose existing…** and pick your key file, `keepframe-upload` (it may have no `.jks` at the end). It must be the **same key** as last
    time, or phones refuse the APKPure update. Type both passwords and click **Next**.
 3. Under **Build Variants**, select **fossRelease** for APKPure, or **uptodownRelease** for Uptodown.
    Click **Create**.
 4. When it's done, you'll find the file here. Rename it so you can't mix them up:
-   - `app/foss/release/app-foss-release.apk` → `keepframe-1.2-apkpure.apk`
+   - `app/foss/release/app-foss-release.apk` → `keepframe-1.3-apkpure.apk`
    - `app/uptodown/release/app-uptodown-release.apk` → `keepframe-uptodown.apk`
 
 ## 3. Update APKPure
 
 1. Sign in at https://developer.apkpure.com, open Keepframe and add a new version (button names may
    differ a little).
-2. Upload `keepframe-1.2-apkpure.apk`. People who have version 1.1 get it as a normal update.
-3. For "what's new", paste the text from `fastlane/metadata/android/en-US/changelogs/7.txt`.
+2. Upload `keepframe-1.3-apkpure.apk`. People who have an older version get it as a normal update.
+   It's fine if you never uploaded 1.2.
+3. For "what's new", paste the text from `fastlane/metadata/android/en-US/changelogs/8.txt`.
 4. If the listing has a "contains ads" setting, change it to **No**.
-5. Once 1.2 is live, change the privacy policy link to
+5. Once the version without ads (1.2 or newer) is live, change the privacy policy link to
    https://github.com/lex90s/video-downloader-app-v2/blob/claude/project-thread-8f8t1y/store-listing/privacy-policy.md
 
 ## 4. Resubmit to Uptodown, with the video library
