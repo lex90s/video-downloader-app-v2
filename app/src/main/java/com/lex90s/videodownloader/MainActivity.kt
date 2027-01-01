@@ -572,8 +572,7 @@ fun QualityPicker(chosen: Quality, onChoose: (Quality) -> Unit) {
             if (chosen == Quality.BEST) {
                 "The sharpest version the site has."
             } else {
-                "Smaller file. If the site doesn't have ${chosen.label}, the closest " +
-                    "smaller size is used."
+                "If the site doesn't have ${chosen.label}, the closest smaller size is used."
             },
             style = MaterialTheme.typography.bodySmall,
         )
