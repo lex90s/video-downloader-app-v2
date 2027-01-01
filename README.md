@@ -10,6 +10,7 @@ An Android app that saves videos from web pages using the phone's **Share** butt
 - You can also open the app and paste a link to any web page, then press **Find videos**. Shared links that aren't from the big social media apps go through the same step.
 - **Find videos** looks at the page first. One video: you get a **Download** button. Several: you get a list with a tick box, title and preview picture for each, plus **Select all**, and only the ticked ones download, one after another. None: the app says "No videos found on this page".
 - Before pressing **Download** you can pick a **Quality**: Best, 1080p, 720p, 480p or 360p. Lower ones make smaller files. If the site doesn't have that size, the closest smaller one is used (or the smallest it has). The app remembers your choice for next time. Some posts only come in one size, so the choice makes no difference there.
+- Only want part of a video? Press **Trim**, next to **Download**, and type where the part starts and ends. Only that part is downloaded, which saves time and data on long videos. It's optional, and only offered when there's one video, not for a list of several. The saved video can start a few seconds early, because videos can only be cut cleanly at certain points.
 - Downloads run in the background with a notification, so you can leave the app. Tap the "Video saved" notification to watch.
 - You can **Cancel** a download once it has started, on the app's screen or with the **Cancel** button in the notification. When several videos are lined up, **Cancel all** stops them all. A cancelled download saves nothing, and **Download again** restarts it.
 - There's no Close button: press your phone's Home or Back button to leave the app. Downloads carry on.
@@ -67,6 +68,7 @@ Keepframe is free software under the GNU General Public License, version 3 or la
 | `app/src/main/java/.../SharedLink.kt` | Finds the link in shared text and works out which site it's from. |
 | `app/src/main/java/.../BlockedSites.kt` | The sites the Uptodown version refuses. Does nothing in the other versions. |
 | `app/src/main/java/.../Downloader.kt` | Lists the videos on a page, downloads them with yt-dlp and saves them to the gallery. |
+| `app/src/main/java/.../Trim.kt` | Downloading only part of a video: the Start and End boxes and reading the times typed in them. |
 | `app/src/main/java/.../Quality.kt` | The quality choices (Best, 1080p … 360p) and remembering the last one picked. |
 | `app/src/main/java/.../DownloadService.kt` | Runs downloads in the background, one at a time. |
 | `app/src/main/java/.../DownloadTracker.kt` | Shares each download's progress between the background service and the screen. |

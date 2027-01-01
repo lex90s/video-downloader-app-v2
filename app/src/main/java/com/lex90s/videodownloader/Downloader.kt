@@ -19,6 +19,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import java.util.zip.ZipFile
@@ -54,6 +55,9 @@ object Downloader {
 
     /** Internal note used when a video is from a site this version doesn't download from. */
     private const val BLOCKED = "This video is from a blocked site."
+
+    /** Internal note used when trimming, if the part asked for is after the video's end. */
+    private const val ENDS_EARLIER = "The video ends before the chosen start time."
 
     /** Most videos we list from one page, so a huge page doesn't take forever. */
     private const val MAX_FOUND = 200
@@ -182,9 +186,10 @@ object Downloader {
     private fun run(
         request: YoutubeDLRequest,
         processId: String? = null,
+        errorsInOutput: Boolean = false,
         onProgress: ((Float, Long, String) -> Unit)? = null,
     ): YoutubeDLResponse = engineLock.read {
-        YoutubeDL.getInstance().execute(request, processId, onProgress)
+        YoutubeDL.getInstance().execute(request, processId, errorsInOutput, onProgress)
     }
 
     /**
@@ -374,6 +379,8 @@ object Downloader {
      * exact size, the closest smaller one is used, or if there's no smaller
      * one, the smallest it has.
      *
+     * [trim] is the part of the video to download, or null for all of it.
+     *
      * [processId] is a name for the running yt-dlp, so [stop] can stop it
      * when you press Cancel. A cancelled download throws CancellationException.
      *
@@ -387,6 +394,7 @@ object Downloader {
         url: String,
         item: Int? = null,
         quality: Quality = Quality.BEST,
+        trim: Trim? = null,
         processId: String? = null,
         onStatus: (String) -> Unit,
         onProgress: (Float) -> Unit,
@@ -442,22 +450,30 @@ object Downloader {
                     "%(title).60B [%(id)s].%(ext)s"
                 }
                 fun fetch(lookupFile: File?) {
+                    val ffmpeg = if (trim != null) TrimProgress(trim) else null
                     try {
                         val request = newRequest(
                             link, workFolder, fileName,
-                            isTumblr = tumblrPost != null, item = item, quality = quality,
+                            isTumblr = tumblrPost != null, item = item, quality = quality, trim = trim,
                             lookupFile = lookupFile,
                         )
-                        val response = run(request, processId) { progress, _, _ ->
-                            if (progress > 0f) {
+                        val response = run(
+                            request, processId, errorsInOutput = ffmpeg != null,
+                        ) { progress, _, line ->
+                            if (ffmpeg != null) {
+                                if (ffmpeg.read(line)) onStatus("Downloading…")
+                                ffmpeg.percent?.let { onProgress(it) }
+                            } else if (progress > 0f) {
                                 onStatus("Downloading…")
                                 onProgress(progress)
                             }
                         }
                         engineOutput += response.out.orEmpty()
                     } catch (e: Exception) {
-                        engineError = e
+                        engineError = if (ffmpeg != null) Exception(ffmpeg.messages.toString(), e) else e
                     }
+                    ensureActive()
+                    if (engineError == null && ffmpeg?.isPastTheEnd == true) throw Exception(ENDS_EARLIER)
                 }
                 fetch(lookupFile)
                 if (lookupFile != null && savedVideos(workFolder).isEmpty()) {
@@ -512,9 +528,62 @@ object Downloader {
      */
     fun stop(processId: String) {
         try {
-            YoutubeDL.getInstance().destroyProcessById(processId)
+            if (YoutubeDL.getInstance().destroyProcessById(processId)) stopFFmpeg()
         } catch (e: Exception) {
             // Already stopped. Nothing to do.
+        }
+    }
+
+    /**
+     * When trimming, yt-dlp hands the download to another program, FFmpeg, which
+     * would carry on by itself after yt-dlp is stopped. Android only shows us
+     * this app's own programs, and only one download runs at a time, so any
+     * FFmpeg we find belongs to the download that was cancelled.
+     */
+    private fun stopFFmpeg() {
+        File("/proc").listFiles().orEmpty().forEach { folder ->
+            val id = folder.name.toIntOrNull() ?: return@forEach
+            val command = try { File(folder, "cmdline").readText() } catch (e: IOException) { "" }
+            if (command.substringBefore('\u0000').endsWith("/libffmpeg.so")) {
+                android.os.Process.killProcess(id)
+            }
+        }
+    }
+
+    /**
+     * Follows a trimmed download. FFmpeg does those, and instead of a percentage
+     * it reports how much of the video it has saved, like "time=00:00:12.50".
+     */
+    private class TrimProgress(private val trim: Trim) {
+        /** From 0 to 100, or null if we don't know how long the part is. */
+        var percent: Float? = null
+            private set
+
+        /** FFmpeg counts below zero if the video ended before the start of the part. */
+        var isPastTheEnd = false
+            private set
+
+        /** Everything else that was said, to explain what went wrong. */
+        val messages = StringBuilder()
+
+        /** Reads one line. Returns true if it was about progress. */
+        fun read(line: String): Boolean {
+            val time = TIME.find(line)
+            if (time == null) {
+                messages.appendLine(line)
+                return false
+            }
+            val (minus, hours, minutes, seconds) = time.destructured
+            isPastTheEnd = minus.isNotEmpty()
+            if (!isPastTheEnd && trim.end != null) {
+                val saved = hours.toInt() * 3600 + minutes.toInt() * 60 + seconds.toInt()
+                percent = (100f * saved / (trim.end - trim.start)).coerceAtMost(100f)
+            }
+            return true
+        }
+
+        private companion object {
+            val TIME = Regex("size=.*time=(-?)(\\d+):(\\d+):(\\d+)")
         }
     }
 
@@ -526,6 +595,7 @@ object Downloader {
         isTumblr: Boolean,
         item: Int?,
         quality: Quality,
+        trim: Trim?,
         lookupFile: File?,
     ) =
         // With a lookup file, the file says which video to download, so the link isn't given.
@@ -541,6 +611,8 @@ object Downloader {
             // ("res" counts the shorter side, so 720p means the same for
             // upright phone videos as for wide ones.)
             quality.height?.let { addOption("-S", "res:$it") }
+            // Download only part of the video.
+            if (trim != null) addOption("--download-sections", trim.engineOption)
             // Tumblr stores videos as .mov files. Repackage them as .mp4 so every
             // gallery app plays them. This is quick: the picture and sound
             // themselves aren't changed.
@@ -596,6 +668,9 @@ object Downloader {
         return when {
             text.contains(BLOCKED) ->
                 "This app doesn't download videos from this website."
+            text.contains(ENDS_EARLIER) ->
+                "This video is shorter than the start time you chose, so there was " +
+                    "nothing to save."
             needsLogin ->
                 "This video is only visible to logged-in users, so it can't be " +
                     "downloaded. Public videos from the same site should still work."

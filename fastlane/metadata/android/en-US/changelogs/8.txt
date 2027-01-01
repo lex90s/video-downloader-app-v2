@@ -1,3 +1,4 @@
+• New: tap Trim to download only part of a video.
 • Finding videos is faster, and downloads of single videos start sooner.
 • Fixed the download engine staying on an old version after the app was reinstalled.
 • Error details can now be scrolled and read to the end.

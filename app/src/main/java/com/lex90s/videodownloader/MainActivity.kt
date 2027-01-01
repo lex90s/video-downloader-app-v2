@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -148,6 +150,9 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding)
+                            // Keep the boxes you type in above the keyboard.
+                            .imePadding()
                             .padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
@@ -450,16 +455,36 @@ private fun SingleLinkScreen(
                 if (chosen == null) {
                     if (result.title != null) Text(result.title, fontWeight = FontWeight.Medium)
                     QualityPicker(links.quality, onChoose = { links.chooseQuality(it) })
-                    Button(onClick = { links.downloadOne(result.item, result.title) }) {
-                        Text("Download")
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(
+                            onClick = { links.downloadOne(result.item, result.title) },
+                            enabled = links.trim?.makesSense != false,
+                        ) { Text("Download") }
+                        // Optional: download only part of the video.
+                        OutlinedButton(onClick = { links.toggleTrimming() }) {
+                            Text(if (links.trimming) "Don't trim" else "Trim")
+                        }
+                    }
+                    if (links.trimming) {
+                        TrimTimes(
+                            start = links.trimStart,
+                            end = links.trimEnd,
+                            trim = links.trim,
+                            onChange = { start, end -> links.setTrimTimes(start, end) },
+                        )
                     }
                 } else {
+                    val state = links.stateOf(chosen.downloadId)
                     OneDownloadProgress(
-                        state = links.stateOf(chosen.downloadId),
+                        state = state,
                         onCancel = { links.cancel(chosen) },
                         onRetry = { links.retryFailed() },
                         onOpenVideo = onOpenVideo,
                     )
+                    val stopped = state is DownloadState.Failed || state is DownloadState.Cancelled
+                    if (stopped && links.trim != null) {
+                        OutlinedButton(onClick = { links.changeTimes() }) { Text("Change times") }
+                    }
                 }
             }
 

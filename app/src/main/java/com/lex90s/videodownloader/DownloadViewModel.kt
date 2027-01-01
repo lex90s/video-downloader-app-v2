@@ -59,6 +59,19 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
     var quality: Quality by mutableStateOf(Quality.remembered(application))
         private set
 
+    /** True once you press Trim, to download only part of the video. */
+    var trimming: Boolean by mutableStateOf(false)
+        private set
+
+    /** The digits typed for where that part starts and ends. See Trim.kt. */
+    var trimStart: String by mutableStateOf("")
+        private set
+    var trimEnd: String by mutableStateOf("")
+        private set
+
+    /** The part to download, or null for the whole video. */
+    val trim: Trim? get() = if (trimming) Trim.fromTyped(trimStart, trimEnd) else null
+
     private var looking: Job? = null
 
     init {
@@ -166,11 +179,22 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         Quality.remember(getApplication(), choice)
     }
 
+    /** Opens the boxes for trimming, or closes them to download the whole video after all. */
+    fun toggleTrimming() {
+        trimming = !trimming
+    }
+
+    /** Remembers the times typed for trimming. */
+    fun setTrimTimes(start: String, end: String) {
+        trimStart = start
+        trimEnd = end
+    }
+
     /** Downloads the link's only video. [item] is its position on the page, if it's on one. */
     fun downloadOne(item: Int?, title: String?) {
         val link = url ?: return
         if (chosen.isNotEmpty()) return
-        chosen = listOf(ChosenVideo(title, item, DownloadService.start(getApplication(), link, item, quality)))
+        chosen = listOf(ChosenVideo(title, item, DownloadService.start(getApplication(), link, item, quality, trim)))
     }
 
     /** Downloads the ticked videos from [videos], one after another in the background. */
@@ -198,11 +222,16 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         chosen = chosen.map { video ->
             val state = stateOf(video.downloadId)
             if (state is DownloadState.Failed || state is DownloadState.Cancelled) {
-                video.copy(downloadId = DownloadService.start(getApplication(), link, video.item, quality))
+                video.copy(downloadId = DownloadService.start(getApplication(), link, video.item, quality, trim))
             } else {
                 video
             }
         }
+    }
+
+    /** After a trimmed download failed or was cancelled: goes back to choosing the times. */
+    fun changeTimes() {
+        chosen = emptyList()
     }
 
     /** Goes back to the home screen. Downloads already started carry on. */
@@ -212,5 +241,8 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         find = null
         ticked = emptySet()
         chosen = emptyList()
+        trimming = false
+        trimStart = ""
+        trimEnd = ""
     }
 }

@@ -31,6 +31,7 @@ HOW IT WORKS
 • Or open Keepframe and paste a link to a web page.
 • Keepframe looks for the videos on the page. If there are several, tick the ones you want.
 • Pick a quality (Best, 1080p, 720p, 480p or 360p). Lower qualities make smaller files.
+• Only want part of a long video? Tap Trim and choose where it starts and ends.
 • Tap Download. Videos are saved to your gallery in the Keepframe folder.
 
 HANDY TOUCHES

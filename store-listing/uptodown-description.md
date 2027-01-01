@@ -10,6 +10,7 @@ HOW IT WORKS
 • In any app, tap Share on a post or page and choose Keepframe. Or paste a link to a web page.
 • Keepframe lists the videos on the page, with titles and preview pictures. Tick the ones you want.
 • Pick a quality (Best, 1080p, 720p, 480p or 360p) and tap Download.
+• Only want part of a long video? Tap Trim and choose where it starts and ends. Only that part is downloaded.
 • Downloads carry on in the background, and videos are saved to your gallery.
 
 YOUR VIDEO LIBRARY
