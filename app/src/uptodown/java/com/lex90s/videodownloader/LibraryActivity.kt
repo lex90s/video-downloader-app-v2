@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -208,23 +209,38 @@ fun ColumnScope.LibraryScreen(
     var ticked by remember { mutableStateOf<Set<Long>?>(null) }
     BackHandler(enabled = ticked != null) { ticked = null }
 
+    val videos = library.videos.orEmpty()
+    // A folder that has just been deleted can't stay chosen.
+    val folder = chosenFolder?.takeIf { it in notes.folders }
+
+    val shown = videos.filter { video ->
+        (folder == null || notes.folderOf[video.id] == folder) && matches(video, notes, search)
+    }
+    // Only count ticked videos you can see, so nothing hidden by a search or folder is moved.
+    val chosen = ticked?.let { all -> shown.map { it.id }.filter { it in all }.toSet() }
+
+    // "Select all" sits up here, so the list doesn't jump when you start selecting.
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             "Your videos",
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.weight(1f),
         )
-        if (!library.videos.isNullOrEmpty()) {
+        if (chosen != null) {
+            val all = shown.map { it.id }.toSet()
+            TextButton(
+                onClick = { ticked = if (chosen == all) emptySet() else all },
+                enabled = all.isNotEmpty(),
+            ) { Text(if (chosen == all && all.isNotEmpty()) "Select none" else "Select all") }
+        }
+        if (videos.isNotEmpty()) {
             TextButton(onClick = { ticked = if (ticked == null) emptySet() else null }) {
                 Text(if (ticked == null) "Select" else "Cancel")
             }
         }
     }
 
-    val videos = library.videos ?: return
-    // A folder that has just been deleted can't stay chosen.
-    val folder = chosenFolder?.takeIf { it in notes.folders }
-
+    if (library.videos == null) return // Still being read.
     if (videos.isEmpty()) {
         Text("Nothing here yet", fontWeight = FontWeight.Medium)
         Text(
@@ -257,9 +273,6 @@ fun ColumnScope.LibraryScreen(
         TextButton(onClick = { addingFolder = true }) { Text("New folder") }
     }
 
-    val shown = videos.filter { video ->
-        (folder == null || notes.folderOf[video.id] == folder) && matches(video, notes, search)
-    }
     if (shown.isEmpty()) {
         Text(
             if (search.isBlank()) {
@@ -268,19 +281,6 @@ fun ColumnScope.LibraryScreen(
                 "No videos match your search."
             }
         )
-    }
-    // Only count ticked videos you can see, so nothing hidden by a search or folder is moved.
-    val chosen = ticked?.let { all -> shown.map { it.id }.filter { it in all }.toSet() }
-    if (chosen != null && shown.isNotEmpty()) {
-        val all = shown.map { it.id }.toSet()
-        val toggleAll = { ticked = if (chosen == all) emptySet() else all }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().clickable(onClick = toggleAll),
-        ) {
-            Checkbox(checked = chosen == all, onCheckedChange = { toggleAll() })
-            Text("Select all")
-        }
     }
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -409,7 +409,6 @@ private fun VideoRow(
             onClick = if (isTicked == null) onPlay else onToggle,
         ),
     ) {
-        if (isTicked != null) Checkbox(checked = isTicked, onCheckedChange = { onToggle() })
         VideoPicture(video)
         Column(modifier = Modifier.weight(1f)) {
             Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -423,7 +422,12 @@ private fun VideoRow(
                 )
             }
         }
-        if (isTicked == null) Box {
+        // The tick box takes the menu's place, at the same width, so nothing moves.
+        Box(modifier = Modifier.width(58.dp), contentAlignment = Alignment.Center) {
+            if (isTicked != null) {
+                Checkbox(checked = isTicked, onCheckedChange = { onToggle() })
+                return@Box
+            }
             TextButton(
                 onClick = { menuOpen = true },
                 modifier = Modifier.semantics { contentDescription = "More for $name" },
