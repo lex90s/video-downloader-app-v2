@@ -14,7 +14,8 @@ HOW IT WORKS
 
 YOUR VIDEO LIBRARY
 • Every video you save appears under "Your videos", ready to play inside the app.
-• Search by title or website, and sort videos into your own folders.
+• Give videos your own names, and search by name or website.
+• Sort videos into folders, one at a time or several at once.
 • Forgot where a video came from? Open its original page with two taps.
 • It's optional: saving a video takes the same steps whether you use the library or not.
 

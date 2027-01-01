@@ -40,7 +40,7 @@ The same code builds three versions. Pick one in Android Studio under **Build > 
 - **foss** (the default): no ads, no ad library. For APKPure and F-Droid.
 - **uptodown**: no ads, and refuses YouTube and Patreon links, because Uptodown doesn't accept apps
   that download from services with paid content. The rules are in `BlockedSites.kt`. It also has a
-  **video library** (the **Your videos** button on the home screen): play, search and delete saved videos, sort them
+  **video library** (the **Your videos** button on the home screen): play, search, rename and delete saved videos, sort them
   into folders, and open the page each one came from. Downloading works the same with or without it.
 - **ads**: like foss plus one small Start.io banner. Not published at the moment, kept for later.
 
