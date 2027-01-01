@@ -1,0 +1,4 @@
+• Finding videos is faster.
+• Fixed the download engine staying on an old version after the app was reinstalled.
+• Error details can now be scrolled and read to the end.
+• Clearer message when a website has changed and can't be read yet.

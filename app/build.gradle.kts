@@ -19,8 +19,8 @@ android {
         targetSdk = 36
         // Raise versionCode by 1 for every version you upload to a store.
         // versionName is what people see in the store.
-        versionCode = 7
-        versionName = "1.2"
+        versionCode = 8
+        versionName = "1.3"
 
         // The download engine includes separate versions for each kind of phone
         // processor. Only keep the ones we need, so the app stays smaller:
@@ -48,7 +48,7 @@ android {
         }
         create("uptodown") {
             dimension = "store"
-            // Shows as "1.2-uptodown" under the app's details, so you can tell them apart.
+            // Shows as "1.3-uptodown" under the app's details, so you can tell them apart.
             versionNameSuffix = "-uptodown"
             // Turns on the block for YouTube and Patreon. See BlockedSites.kt.
             buildConfigField("boolean", "BLOCK_PAID_SITES", "true")
