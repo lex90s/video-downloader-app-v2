@@ -25,7 +25,9 @@ Every fix lands in all three. Never upload the **foss** file to Uptodown.
    - share a link and download it: the steps should be exactly the same as before
    - open Keepframe from its icon and tap **Your videos**: the video should be there
    - tap it to play it, and try **Search** and **New folder**
-   - tap **⋮** next to it: **Open original page**, **Move to folder** and **Delete** should all work
+   - tap **⋮** next to it: **Open original page**, **Rename**, **Move to folder** and **Delete**
+     should all work, and **Search** should find a renamed video by its new name
+   - tap **Select**, tick a few videos and move them to a folder together
    - find and download a video from https://sproutvideo.com: this only works with an up-to-date engine,
      so it also shows that the daily engine update works
 6. Choose **fossDebug** and press **Run** ▶ again. There should be no ad and no **Your videos** button,

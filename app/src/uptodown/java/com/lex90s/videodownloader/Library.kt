@@ -29,14 +29,18 @@ data class LibraryVideo(val id: Long, val uri: Uri, val title: String, val secon
 
 /**
  * What the library remembers besides the videos themselves: your [folders],
- * the web [pages] videos came from, and which folder each video is in
- * ([folderOf]). Videos are looked up by the number Android's gallery gives them.
+ * the web [pages] videos came from, which folder each video is in ([folderOf]),
+ * and the [names] you gave videos yourself. Videos are looked up by the number Android's gallery gives them.
  */
 data class LibraryNotes(
     val folders: List<String> = emptyList(),
     val pages: Map<Long, String> = emptyMap(),
     val folderOf: Map<Long, String> = emptyMap(),
-)
+    val names: Map<Long, String> = emptyMap(),
+) {
+    /** The name to show for [video]: yours, or else the one it was saved with. */
+    fun nameOf(video: LibraryVideo): String = names[video.id] ?: video.title
+}
 
 /**
  * Keeps track of the videos saved with the app.
@@ -44,7 +48,7 @@ data class LibraryNotes(
  * The videos stay in the phone's gallery and are never copied or moved. The
  * list is read from the gallery each time, so videos saved before the library
  * existed show up too, and ones you delete in the gallery disappear here.
- * Library folders only exist inside the app.
+ * Library folders, and names you give videos, only exist inside the app.
  */
 object Library {
 
@@ -117,17 +121,33 @@ object Library {
         )
     }
 
-    /** Puts the video with number [id] in [folder], or takes it out of its folder if null. */
-    fun putInFolder(context: Context, id: Long, folder: String?) = change(context) { notes ->
+    /** Puts the videos with numbers [ids] in [folder], or takes them out of their folders if null. */
+    fun putInFolder(context: Context, ids: Set<Long>, folder: String?) = change(context) { notes ->
         notes.copy(
-            folderOf = if (folder == null) notes.folderOf - id else notes.folderOf + (id to folder)
+            folderOf = if (folder == null) notes.folderOf - ids
+            else notes.folderOf + ids.associateWith { folder }
+        )
+    }
+
+    /** Shows [video] as [name] from now on. An empty name brings back the one it was saved with. */
+    fun rename(context: Context, video: LibraryVideo, name: String) = change(context) { notes ->
+        val tidy = name.trim()
+        notes.copy(
+            names = if (tidy.isEmpty() || tidy == video.title) notes.names - video.id
+            else notes.names + (video.id to tidy)
         )
     }
 
     /** Deletes [video] from the phone, and what was noted about it. */
     fun delete(context: Context, video: LibraryVideo) {
         context.contentResolver.delete(video.uri, null, null)
-        change(context) { it.copy(pages = it.pages - video.id, folderOf = it.folderOf - video.id) }
+        change(context) {
+            it.copy(
+                pages = it.pages - video.id,
+                folderOf = it.folderOf - video.id,
+                names = it.names - video.id,
+            )
+        }
     }
 
     /**
@@ -181,19 +201,22 @@ object Library {
         .put("folders", JSONArray(notes.folders))
         .put("pages", JSONObject(notes.pages.mapKeys { it.key.toString() }))
         .put("folderOf", JSONObject(notes.folderOf.mapKeys { it.key.toString() }))
+        .put("names", JSONObject(notes.names.mapKeys { it.key.toString() }))
         .toString()
 
     private fun fromJson(text: String): LibraryNotes {
         val json = JSONObject(text)
         val folders = json.getJSONArray("folders")
         fun textByNumber(key: String): Map<Long, String> {
-            val part = json.getJSONObject(key)
+            // Notes saved by an older version of the app don't have every part.
+            val part = json.optJSONObject(key) ?: return emptyMap()
             return part.keys().asSequence().associate { it.toLong() to part.getString(it) }
         }
         return LibraryNotes(
             folders = List(folders.length()) { folders.getString(it) },
             pages = textByNumber("pages"),
             folderOf = textByNumber("folderOf"),
+            names = textByNumber("names"),
         )
     }
 }

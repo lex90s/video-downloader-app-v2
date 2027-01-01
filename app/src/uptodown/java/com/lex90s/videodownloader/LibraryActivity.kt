@@ -9,12 +9,15 @@ import android.os.Bundle
 import android.util.Size
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +37,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -76,7 +81,9 @@ import kotlinx.coroutines.withContext
 /**
  * The library screen: every video saved with the app, with a search box and
  * folders. Tap a video to play it. Its ⋮ menu opens the page it came from,
- * moves it to a folder, or deletes it. The phone's Back button returns home.
+ * renames it, moves it to a folder, or deletes it. To move several at once, tap
+ * Select (or hold your finger on a video) and tick them. The phone's Back
+ * button stops selecting, or returns home.
  */
 class LibraryActivity : ComponentActivity() {
 
@@ -110,11 +117,11 @@ class LibraryActivity : ComponentActivity() {
         library.refresh()
     }
 
-    private fun play(video: LibraryVideo) {
+    private fun play(video: LibraryVideo, name: String) {
         startActivity(
             Intent(this, PlayerActivity::class.java)
                 .setData(video.uri)
-                .putExtra(PlayerActivity.EXTRA_TITLE, video.title)
+                .putExtra(PlayerActivity.EXTRA_TITLE, name)
         )
     }
 
@@ -152,11 +159,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun removeFolder(name: String) =
         inBackground("Couldn't delete the folder.") { Library.removeFolder(it, name) }
 
-    fun putInFolder(video: LibraryVideo, folder: String?) =
-        inBackground("Couldn't move the video.") {
+    fun putInFolder(ids: Set<Long>, folder: String?) =
+        inBackground("Couldn't move to the folder.") {
             if (folder != null) Library.addFolder(it, folder)
-            Library.putInFolder(it, video.id, folder)
+            Library.putInFolder(it, ids, folder)
         }
+
+    fun rename(video: LibraryVideo, name: String) =
+        inBackground("Couldn't rename the video.") { Library.rename(it, video, name) }
 
     fun delete(video: LibraryVideo) =
         inBackground("Couldn't delete the video.") { Library.delete(it, video) }
@@ -182,19 +192,34 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 @Composable
 fun ColumnScope.LibraryScreen(
     library: LibraryViewModel,
-    onPlay: (LibraryVideo) -> Unit,
+    onPlay: (LibraryVideo, String) -> Unit,
     onOpenPage: (String) -> Unit,
 ) {
     val notes by Library.notes.collectAsState()
     var search by rememberSaveable { mutableStateOf("") }
     var chosenFolder by rememberSaveable { mutableStateOf<String?>(null) }
     // Which question is open on top of the screen, if any.
-    var moving by remember { mutableStateOf<LibraryVideo?>(null) }
+    var moving by remember { mutableStateOf<Set<Long>?>(null) }
+    var renaming by remember { mutableStateOf<LibraryVideo?>(null) }
     var deleting by remember { mutableStateOf<LibraryVideo?>(null) }
     var addingFolder by remember { mutableStateOf(false) }
     var deletingFolder by remember { mutableStateOf<String?>(null) }
+    // The ticked videos while you're selecting, or null when you're not.
+    var ticked by remember { mutableStateOf<Set<Long>?>(null) }
+    BackHandler(enabled = ticked != null) { ticked = null }
 
-    Text("Your videos", style = MaterialTheme.typography.headlineMedium)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Your videos",
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.weight(1f),
+        )
+        if (!library.videos.isNullOrEmpty()) {
+            TextButton(onClick = { ticked = if (ticked == null) emptySet() else null }) {
+                Text(if (ticked == null) "Select" else "Cancel")
+            }
+        }
+    }
 
     val videos = library.videos ?: return
     // A folder that has just been deleted can't stay chosen.
@@ -244,6 +269,19 @@ fun ColumnScope.LibraryScreen(
             }
         )
     }
+    // Only count ticked videos you can see, so nothing hidden by a search or folder is moved.
+    val chosen = ticked?.let { all -> shown.map { it.id }.filter { it in all }.toSet() }
+    if (chosen != null && shown.isNotEmpty()) {
+        val all = shown.map { it.id }.toSet()
+        val toggleAll = { ticked = if (chosen == all) emptySet() else all }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = toggleAll),
+        ) {
+            Checkbox(checked = chosen == all, onCheckedChange = { toggleAll() })
+            Text("Select all")
+        }
+    }
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -251,26 +289,59 @@ fun ColumnScope.LibraryScreen(
         items(shown, key = { it.id }) { video ->
             VideoRow(
                 video = video,
+                name = notes.nameOf(video),
                 page = notes.pages[video.id],
-                onPlay = { onPlay(video) },
+                isTicked = chosen?.contains(video.id),
+                onToggle = {
+                    val now = chosen.orEmpty()
+                    ticked = if (video.id in now) now - video.id else now + video.id
+                },
+                onPlay = { onPlay(video, notes.nameOf(video)) },
+                onRename = { renaming = video },
                 onOpenPage = onOpenPage,
-                onMove = { moving = video },
+                onMove = { moving = setOf(video.id) },
                 onDelete = { deleting = video },
             )
         }
-        if (folder != null) {
+        if (folder != null && chosen == null) {
             item(key = "delete folder") {
                 TextButton(onClick = { deletingFolder = folder }) { Text("Delete this folder") }
             }
         }
     }
 
-    moving?.let { video ->
+    if (chosen != null) {
+        Button(
+            onClick = { moving = chosen },
+            enabled = chosen.isNotEmpty(),
+            modifier = Modifier.padding(bottom = 12.dp),
+        ) {
+            Text(
+                when (chosen.size) {
+                    0 -> "Move to folder"
+                    1 -> "Move 1 video to folder"
+                    else -> "Move ${chosen.size} videos to folder"
+                }
+            )
+        }
+    }
+
+    moving?.let { ids ->
         MoveDialog(
             folders = notes.folders,
-            current = notes.folderOf[video.id],
-            onChoose = { library.putInFolder(video, it); moving = null },
+            // Only marked if all of them are in the same place now.
+            current = ids.map { notes.folderOf[it] }.distinct().singleOrNull(),
+            isMixed = ids.map { notes.folderOf[it] }.distinct().size > 1,
+            onChoose = { library.putInFolder(ids, it); moving = null; ticked = null },
             onDismiss = { moving = null },
+        )
+    }
+    renaming?.let { video ->
+        RenameDialog(
+            current = notes.nameOf(video),
+            original = video.title,
+            onRename = { library.rename(video, it); renaming = null },
+            onDismiss = { renaming = null },
         )
     }
     if (addingFolder) {
@@ -283,7 +354,7 @@ fun ColumnScope.LibraryScreen(
     deleting?.let { video ->
         ConfirmDialog(
             title = "Delete this video?",
-            text = "\"${video.title}\" will be deleted from your phone, including from your gallery.",
+            text = "\"${notes.nameOf(video)}\" will be deleted from your phone, including from your gallery.",
             onConfirm = { library.delete(video); deleting = null },
             onDismiss = { deleting = null },
         )
@@ -298,9 +369,9 @@ fun ColumnScope.LibraryScreen(
     }
 }
 
-/** True if every word in [search] is in the video's title or its website's address. */
+/** True if every word in [search] is in the video's name (yours or the original) or its website. */
 private fun matches(video: LibraryVideo, notes: LibraryNotes, search: String): Boolean {
-    val text = video.title + " " + siteOf(notes.pages[video.id]).orEmpty()
+    val text = notes.nameOf(video) + " " + video.title + " " + siteOf(notes.pages[video.id]).orEmpty()
     return search.split(' ').all { text.contains(it, ignoreCase = true) }
 }
 
@@ -308,13 +379,22 @@ private fun matches(video: LibraryVideo, notes: LibraryNotes, search: String): B
 private fun siteOf(page: String?): String? =
     page?.let { Uri.parse(it).host }?.removePrefix("www.")
 
-/** One video in the list: picture, title, length and website, and its ⋮ menu. */
+/**
+ * One video in the list: picture, name, length and website, and its ⋮ menu.
+ * While you're selecting videos, [isTicked] isn't null: there's a tick box
+ * instead of the menu, and tapping the video ticks it instead of playing it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VideoRow(
     video: LibraryVideo,
+    name: String,
     page: String?,
+    isTicked: Boolean?,
+    onToggle: () -> Unit,
     onPlay: () -> Unit,
     onOpenPage: (String) -> Unit,
+    onRename: () -> Unit,
     onMove: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -322,11 +402,17 @@ private fun VideoRow(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "Play", onClick = onPlay),
+        modifier = Modifier.fillMaxWidth().combinedClickable(
+            onClickLabel = if (isTicked == null) "Play" else "Select",
+            onLongClickLabel = "Select",
+            onLongClick = onToggle,
+            onClick = if (isTicked == null) onPlay else onToggle,
+        ),
     ) {
+        if (isTicked != null) Checkbox(checked = isTicked, onCheckedChange = { onToggle() })
         VideoPicture(video)
         Column(modifier = Modifier.weight(1f)) {
-            Text(video.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val about = listOfNotNull(lengthOf(video.seconds), siteOf(page)).joinToString(" · ")
             if (about.isNotEmpty()) {
                 Text(
@@ -337,10 +423,10 @@ private fun VideoRow(
                 )
             }
         }
-        Box {
+        if (isTicked == null) Box {
             TextButton(
                 onClick = { menuOpen = true },
-                modifier = Modifier.semantics { contentDescription = "More for ${video.title}" },
+                modifier = Modifier.semantics { contentDescription = "More for $name" },
             ) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 if (page != null) {
@@ -349,6 +435,10 @@ private fun VideoRow(
                         onClick = { menuOpen = false; onOpenPage(page) },
                     )
                 }
+                DropdownMenuItem(
+                    text = { Text("Rename") },
+                    onClick = { menuOpen = false; onRename() },
+                )
                 DropdownMenuItem(
                     text = { Text("Move to folder") },
                     onClick = { menuOpen = false; onMove() },
@@ -396,11 +486,48 @@ private fun lengthOf(seconds: Long): String? = when {
     else -> "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
 }
 
-/** Asks which folder a video should go in. A new folder can be typed in straight away. */
+/** Asks for a new name for a video. Leaving it empty brings back the [original] name. */
+@Composable
+private fun RenameDialog(
+    current: String,
+    original: String,
+    onRename: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename video") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.replace('\n', ' ').take(100) },
+                    label = { Text("Name") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "The name changes here, not in your gallery. Leave it empty to go back to " +
+                        "\"$original\".",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onRename(name) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/**
+ * Asks which folder videos should go in. A new folder can be typed in straight
+ * away. [current] is the folder they're in now, unless they're in different ones ([isMixed]).
+ */
 @Composable
 private fun MoveDialog(
     folders: List<String>,
     current: String?,
+    isMixed: Boolean,
     onChoose: (String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -417,7 +544,7 @@ private fun MoveDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth().clickable { onChoose(name) },
                         ) {
-                            RadioButton(selected = name == current, onClick = { onChoose(name) })
+                            RadioButton(selected = !isMixed && name == current, onClick = { onChoose(name) })
                             Text(name ?: "No folder")
                         }
                     }
