@@ -21,6 +21,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import java.util.zip.ZipFile
 import kotlin.concurrent.read
@@ -58,6 +59,8 @@ object Downloader {
 
     /** Internal note used when trimming, if the part asked for is after the video's end. */
     private const val ENDS_EARLIER = "The video ends before the chosen start time."
+
+    private const val UPDATE_FAILED = "Couldn't update. Check your internet connection and try again."
 
     /** Most videos we list from one page, so a huge page doesn't take forever. */
     private const val MAX_FOUND = 200
@@ -157,10 +160,39 @@ object Downloader {
         if (!prefs.getBoolean(AUTO_UPDATE, false)) return
         val checked = lastCheck(context)
         if (System.currentTimeMillis() - checked.lastModified() < UPDATE_EVERY_MS) return
-        // A video is being looked up or downloaded right now: try again next time.
-        val lock = engineLock.writeLock()
-        if (!lock.tryLock()) return
+        // If a video is being looked up or downloaded right now, don't wait: try again next time.
+        // If updating fails, that's not a problem: the version we have still works for most links.
+        update(context, waitSeconds = 0)
+    }
+
+    /**
+     * Fetches the newest yt-dlp when you press "Update now", whether or not
+     * daily updates are on. Returns a short message about how it went.
+     */
+    suspend fun updateNow(context: Context): String = withContext(Dispatchers.IO) {
         try {
+            prepare(context)
+            val result = update(context, waitSeconds = 20)
+            warmUp(context) // The first run of a new yt-dlp is slow. Get it over with now.
+            result
+        } catch (e: Exception) {
+            UPDATE_FAILED
+        }
+    }
+
+    /**
+     * Fetches the newest yt-dlp. It can't be replaced while it's finding or
+     * downloading a video, so this first waits up to [waitSeconds] for that.
+     * Returns a short message about how it went.
+     */
+    @Synchronized
+    private fun update(context: Context, waitSeconds: Long): String {
+        val checked = lastCheck(context)
+        val lock = engineLock.writeLock()
+        if (!lock.tryLock(waitSeconds, TimeUnit.SECONDS)) {
+            return "The engine is busy with a video. Try again when it's finished."
+        }
+        return try {
             if (!checked.exists()) {
                 // The library keeps its own note of which yt-dlp is installed, and
                 // skips the update if that's the newest. After reinstalling the app,
@@ -170,13 +202,14 @@ object Downloader {
                 context.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE)
                     .edit().remove("dlpVersion").commit()
             }
-            YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel._STABLE)
+            val status = YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel._STABLE)
             unpackEngine(context)
             checked.createNewFile()
             checked.setLastModified(System.currentTimeMillis())
+            if (status == YoutubeDL.UpdateStatus.DONE) "Updated ✓" else "You already have the newest version ✓"
         } catch (e: Exception) {
-            // Not a problem: the version we already have still works for most links.
             unpackEngine(context)
+            UPDATE_FAILED
         } finally {
             lock.unlock()
         }
@@ -699,7 +732,7 @@ object Downloader {
             // the website changed and yt-dlp hasn't caught up yet.
             text.contains("please report this issue", ignoreCase = true) ->
                 "The download engine couldn't read this website. The site may have " +
-                    "changed. Daily engine updates (on the home screen) usually fix this."
+                    "changed. Updating the download engine (on the home screen) usually fixes this."
             else -> {
                 // Show yt-dlp's own error line, which usually says what went wrong.
                 text.lines().lastOrNull { it.startsWith("ERROR:") }

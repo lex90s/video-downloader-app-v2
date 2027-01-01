@@ -86,6 +86,25 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { Downloader.warmUp(getApplication()) }
     }
 
+    /** How "Update now" is going, or null if it hasn't been pressed. */
+    var updateMessage: String? by mutableStateOf(null)
+        private set
+
+    /** True while "Update now" is working. */
+    var updating: Boolean by mutableStateOf(false)
+        private set
+
+    /** Fetches the newest download engine right away. */
+    fun updateNow() {
+        if (updating) return
+        updating = true
+        updateMessage = "Updating…"
+        viewModelScope.launch {
+            updateMessage = Downloader.updateNow(getApplication())
+            updating = false
+        }
+    }
+
     /** How the download with number [id] is going. */
     fun stateOf(id: Int): DownloadState =
         progress[id] ?: DownloadState.Working("Waiting…", null)

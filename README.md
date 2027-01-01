@@ -15,7 +15,7 @@ An Android app that saves videos from web pages using the phone's **Share** butt
 - You can **Cancel** a download once it has started, on the app's screen or with the **Cancel** button in the notification. When several videos are lined up, **Cancel all** stops them all. A cancelled download saves nothing, and **Download again** restarts it.
 - There's no Close button: press your phone's Home or Back button to leave the app. Downloads carry on.
 - The first time the app opens, it shows a notice: only save videos you made yourself or have permission to save. Nothing happens until you tap **I understand**.
-- On first launch the app asks whether yt-dlp (the download engine) may update itself once a day, because sites change often. It stays off unless you say yes, and there's a switch for it at the bottom of the home screen. (F-Droid and IzzyOnDroid require this question.)
+- On first launch the app asks whether yt-dlp (the download engine) may update itself once a day, because sites change often. It stays off unless you say yes, and there's a switch for it at the bottom of the home screen. The **?** next to it explains what it does, and **Update now** updates right away when the switch is off. (F-Droid and IzzyOnDroid require this question.)
 
 ## Known limits
 
