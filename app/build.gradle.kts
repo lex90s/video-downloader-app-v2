@@ -34,7 +34,8 @@ android {
     // one Android Studio builds under Build > Select Build Variant:
     //  - foss: no ads, downloads from every site. For APKPure and F-Droid.
     //    It's the default. F-Droid needs it to keep this name.
-    //  - uptodown: no ads, and refuses YouTube and Patreon. For Uptodown only.
+    //  - uptodown: no ads, refuses YouTube and Patreon, and has a video
+    //    library. For Uptodown only.
     //  - ads: like foss, plus one small Start.io banner. Not used at the
     //    moment, kept for when the banner comes back.
     // Everything in src/main/ is shared, so every fix lands in all of them.
@@ -61,6 +62,10 @@ android {
     sourceSets {
         // The Uptodown version has no ads either, so it shares foss's empty Ads.kt.
         getByName("uptodown") { java.srcDir("src/foss/java") }
+        // Only the Uptodown version has the video library (in src/uptodown/).
+        // The other two share an empty Library.kt.
+        getByName("foss") { java.srcDir("src/nolibrary/java") }
+        getByName("ads") { java.srcDir("src/nolibrary/java") }
     }
 
     buildTypes {
@@ -117,6 +122,10 @@ dependencies {
     // Coil shows each found video's preview picture in the "Find videos" list.
     implementation(libs.coil.compose)
     debugImplementation(libs.androidx.ui.tooling)
+
+    // Media3 plays videos inside the library, ONLY in the "uptodown" version.
+    "uptodownImplementation"("androidx.media3:media3-exoplayer:1.8.0")
+    "uptodownImplementation"("androidx.media3:media3-ui:1.8.0")
 
     // The Start.io ad library, ONLY in the "ads" version. It's written out here
     // instead of in libs.versions.toml so F-Droid's scanner can see straight

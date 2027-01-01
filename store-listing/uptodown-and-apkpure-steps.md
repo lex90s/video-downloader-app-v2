@@ -5,7 +5,7 @@ Keepframe is one app with three versions, built from the same code:
 | Version | Ads | YouTube and Patreon | Where it goes |
 | --- | --- | --- | --- |
 | **foss** | None | Downloads them | APKPure, F-Droid |
-| **uptodown** | None | Refuses them | Uptodown only |
+| **uptodown** (has the video library) | None | Refuses them | Uptodown only |
 | **ads** | Start.io banner | Downloads them | Nowhere for now, kept for later |
 
 Every fix lands in all three. Never upload the **foss** file to Uptodown.
@@ -21,9 +21,16 @@ Every fix lands in all three. Never upload the **foss** file to Uptodown.
    - a YouTube link and a Patreon link: both should say **This website isn't supported**
    - a shortened link that leads to a YouTube video (make one at https://tinyurl.com): same message
    - a link from another site that normally works: should download as usual
-5. Choose **fossDebug** and press **Run** ▶ again. There should be no ad, and the YouTube link
-   should be looked up as before.
-6. If it all works, merge the pull request. Then check out the default branch and click
+5. Still in **uptodownDebug**, try the video library:
+   - share a link and download it: the steps should be exactly the same as before
+   - open Keepframe from its icon and tap **Your videos**: the video should be there
+   - tap it to play it, and try **Search** and **New folder**
+   - tap **⋮** next to it: **Open original page**, **Move to folder** and **Delete** should all work
+   - find and download a video from https://sproutvideo.com: this only works with an up-to-date engine,
+     so it also shows that the daily engine update works
+6. Choose **fossDebug** and press **Run** ▶ again. There should be no ad and no **Your videos** button,
+   and the YouTube link should be looked up as before.
+7. If it all works, merge the pull request. Then check out the default branch and click
    **Git > Update Project**.
 
 ## 2. Build the file to upload
@@ -47,9 +54,9 @@ Every fix lands in all three. Never upload the **foss** file to Uptodown.
 5. Once 1.2 is live, change the privacy policy link to
    https://github.com/lex90s/video-downloader-app-v2/blob/claude/project-thread-8f8t1y/store-listing/privacy-policy.md
 
-## 4. Resubmit to Uptodown (later, with the video library)
+## 4. Resubmit to Uptodown, with the video library
 
-**Wait for the video library before you do this.** Uptodown rejected 1.1 for not meeting its minimum
+**Only do this once the video library is merged.** Uptodown rejected 1.1 for not meeting its minimum
 quality standards, which means it wants the app to offer more than similar apps do. Its rules say that a
 new review of the same app won't change the decision, and neither will a new description or new
 screenshots. Blocking YouTube and Patreon removes another possible reason for rejection, but isn't
@@ -59,7 +66,8 @@ Once the library is merged, build a fresh **uptodownRelease** file (step 2), the
 
 1. Sign in at https://developers.uptodown.com and open Keepframe. A rejected app can be edited again.
 2. Add a new version and upload `keepframe-uptodown.apk`. The app goes back to **Draft**.
-3. Replace the description with the text in `store-listing/uptodown-description.md`.
+3. Replace the description with the text in `store-listing/uptodown-description.md`, and add a
+   screenshot of the **Your videos** screen with a few videos and folders in it.
 4. Change **ads** to **No**, and use the same privacy policy link as in step 3.5 above.
 5. Click **Submit for review**.
 

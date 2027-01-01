@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Extra screens that only the Uptodown version has. Android Studio adds
+     these to the main manifest in src/main/ when it builds that version. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- The video library, opened from the home screen. -->
+        <activity
+            android:name=".LibraryActivity"
+            android:exported="false" />
+        <!-- Plays a video from the library. "configChanges" keeps it playing
+             without a restart when you turn the phone. -->
+        <activity
+            android:name=".PlayerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:exported="false" />
+    </application>
+</manifest>

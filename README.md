@@ -39,7 +39,9 @@ The same code builds three versions. Pick one in Android Studio under **Build > 
 
 - **foss** (the default): no ads, no ad library. For APKPure and F-Droid.
 - **uptodown**: no ads, and refuses YouTube and Patreon links, because Uptodown doesn't accept apps
-  that download from services with paid content. The rules are in `BlockedSites.kt`.
+  that download from services with paid content. The rules are in `BlockedSites.kt`. It also has a
+  **video library** (the **Your videos** button on the home screen): play, search and delete saved videos, sort them
+  into folders, and open the page each one came from. Downloading works the same with or without it.
 - **ads**: like foss plus one small Start.io banner. Not published at the moment, kept for later.
 
 `store-listing/uptodown-and-apkpure-steps.md` explains testing, building and uploading, click by click.
@@ -71,6 +73,10 @@ Keepframe is free software under the GNU General Public License, version 3 or la
 | `app/src/main/java/.../DownloadViewModel.kt` | Finds the videos on a link, starts the chosen downloads and follows their progress for the screen. |
 | `app/src/ads/java/.../Ads.kt` | The ad banner and Start.io setup (ads version only). Your Start.io App ID goes here. |
 | `app/src/foss/java/.../Ads.kt` | The ad-free stand-in: shows nothing (foss and uptodown versions). |
+| `app/src/uptodown/java/.../Library.kt` | The library's list of videos, folders and page links (uptodown version only). |
+| `app/src/uptodown/java/.../LibraryActivity.kt` | The library screen (uptodown version only). |
+| `app/src/uptodown/java/.../PlayerActivity.kt` | Plays a video from the library, full screen (uptodown version only). |
+| `app/src/nolibrary/java/.../Library.kt` | The empty stand-in for the library (foss and ads versions). |
 | `app/src/main/java/.../Notifications.kt` | The "Downloading", "Video saved" and "Couldn't download" notifications. |
 | `app/src/main/res/values/strings.xml` | The app's name. Change it here and it changes everywhere. |
 | `app/build.gradle.kts` | App settings: ID, version, supported Android versions, libraries. |

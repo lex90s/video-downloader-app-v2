@@ -68,6 +68,11 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Gets the download engine ready in the background. Call it when the app opens. */
+    fun warmUp() {
+        viewModelScope.launch { Downloader.warmUp(getApplication()) }
+    }
+
     /** How the download with number [id] is going. */
     fun stateOf(id: Int): DownloadState =
         progress[id] ?: DownloadState.Working("Waiting…", null)
