@@ -26,6 +26,8 @@ Every fix lands in all three. Never upload the **foss** file to Uptodown.
    - open Keepframe from its icon and tap **Your videos**: the video should be there
    - tap it to play it, and try **Search** and **New folder**
    - tap **⋮** next to it: **Open original page**, **Move to folder** and **Delete** should all work
+   - find and download a video from https://sproutvideo.com: this only works with an up-to-date engine,
+     so it also shows that the daily engine update works
 6. Choose **fossDebug** and press **Run** ▶ again. There should be no ad and no **Your videos** button,
    and the YouTube link should be looked up as before.
 7. If it all works, merge the pull request. Then check out the default branch and click

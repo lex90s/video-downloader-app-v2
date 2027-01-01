@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
@@ -109,6 +110,9 @@ class MainActivity : ComponentActivity() {
         // two questions don't pop up on top of each other.
         if (prefs.getBoolean(NOTICE_ACCEPTED, false)) askForNotificationsIfNeeded()
 
+        // Get the download engine ready, once the first-launch questions are answered.
+        if (savedInstanceState == null && prefs.contains(Downloader.AUTO_UPDATE)) links.warmUp()
+
         val fromShare = intent?.action == Intent.ACTION_SEND
         val sharedUrl = readSharedUrl(intent)
         // Nothing is looked up until the first-launch notice has been accepted.
@@ -158,6 +162,7 @@ class MainActivity : ComponentActivity() {
                             UpdateQuestion(onAnswer = { yes ->
                                 prefs.edit().putBoolean(Downloader.AUTO_UPDATE, yes).apply()
                                 updateAnswered = true
+                                links.warmUp()
                             })
                         } else {
                             // Opened from the app icon: the phone's Back button
@@ -375,6 +380,39 @@ fun ColumnScope.LinkScreen(
     Text("Got a link", style = MaterialTheme.typography.headlineSmall)
     Text(url, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
 
+    val found = (links.find as? FindState.Done)?.result
+    if (found is FindResult.Several) {
+        // These two have a list that scrolls by itself.
+        if (links.chosen.isEmpty()) {
+            PickVideos(
+                videos = found.videos,
+                ticked = links.ticked,
+                onToggle = { links.toggle(it) },
+                onToggleAll = { links.toggleAll(found.videos) },
+                quality = links.quality,
+                onChooseQuality = { links.chooseQuality(it) },
+                onDownload = { links.downloadTicked(found.videos) },
+            )
+        } else {
+            SeveralDownloadsProgress(links = links, onOpenVideo = onOpenVideo)
+        }
+    } else {
+        // Everything else scrolls as a whole, so long error details can be read to the end.
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            SingleLinkScreen(links, onOpenVideo)
+        }
+    }
+}
+
+/** What [LinkScreen] shows unless the page has several videos. */
+@Composable
+private fun SingleLinkScreen(
+    links: DownloadViewModel,
+    onOpenVideo: (SavedVideo) -> Unit,
+) {
     when (val find = links.find) {
         null, FindState.Looking -> {
             Text("Looking for videos on this page…", fontWeight = FontWeight.Medium)
@@ -425,24 +463,7 @@ fun ColumnScope.LinkScreen(
                 }
             }
 
-            is FindResult.Several -> {
-                if (links.chosen.isEmpty()) {
-                    PickVideos(
-                        videos = result.videos,
-                        ticked = links.ticked,
-                        onToggle = { links.toggle(it) },
-                        onToggleAll = { links.toggleAll(result.videos) },
-                        quality = links.quality,
-                        onChooseQuality = { links.chooseQuality(it) },
-                        onDownload = { links.downloadTicked(result.videos) },
-                    )
-                } else {
-                    SeveralDownloadsProgress(
-                        links = links,
-                        onOpenVideo = onOpenVideo,
-                    )
-                }
-            }
+            is FindResult.Several -> {} // Shown by LinkScreen.
         }
     }
 }
@@ -636,12 +657,12 @@ fun ColumnScope.SeveralDownloadsProgress(
         },
         fontWeight = FontWeight.Medium
     )
-    if (allDone) {
+    if (allDone && saved > 0) {
         Text(
             "You'll find them in Movies > ${stringResource(R.string.app_name)}.",
             style = MaterialTheme.typography.bodySmall
         )
-    } else {
+    } else if (!allDone) {
         CanLeaveNote()
     }
 
@@ -675,11 +696,14 @@ fun ColumnScope.SeveralDownloadsProgress(
                         Text("Saved ✓", style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { onOpenVideo(state.videos.first()) }) { Text("Watch") }
                     }
-                    is DownloadState.Failed -> Text(
-                        state.message,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    is DownloadState.Failed -> {
+                        Text(
+                            state.message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        TechnicalDetails(state.details)
+                    }
                     DownloadState.Cancelled -> Text("Cancelled", style = MaterialTheme.typography.bodySmall)
                 }
             }
