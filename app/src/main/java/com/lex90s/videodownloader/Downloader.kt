@@ -20,6 +20,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantReadWriteLock
@@ -60,7 +63,11 @@ object Downloader {
     /** Internal note used when trimming, if the part asked for is after the video's end. */
     private const val ENDS_EARLIER = "The video ends before the chosen start time."
 
-    private const val UPDATE_FAILED = "Couldn't update. Check your internet connection and try again."
+    /**
+     * Where the makers of yt-dlp publish it. This always forwards to the newest
+     * version, whose own address has the version number in it.
+     */
+    private const val NEWEST_ENGINE = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
 
     /** Most videos we list from one page, so a huge page doesn't take forever. */
     private const val MAX_FOUND = 200
@@ -84,9 +91,10 @@ object Downloader {
     )
 
     /**
-     * An empty file whose date says when we last checked for a newer yt-dlp.
-     * It's kept inside yt-dlp's own folder, so that if yt-dlp is ever replaced
-     * by the old one built into the app, this disappears with it.
+     * A small file holding the address the current yt-dlp was downloaded from.
+     * Its date says when we last checked for a newer one. It's kept inside
+     * yt-dlp's own folder, so that if yt-dlp is ever replaced by the old one
+     * built into the app, this disappears with it.
      */
     private fun lastCheck(context: Context) = File(engine(context), "last-update-check")
 
@@ -130,10 +138,20 @@ object Downloader {
     private fun unpackEngine(context: Context) {
         val engine = engine(context)
         if (!engine.isFile) return // Already unpacked.
+        try {
+            installEngine(context, engine)
+        } catch (e: Exception) {
+            // See above.
+        }
+    }
+
+    /** Unpacks [zipFile] and puts it in place of the yt-dlp we have. If that fails, nothing changes. */
+    private fun installEngine(context: Context, zipFile: File) {
+        val engine = engine(context)
         val unpacked = File(engine.parentFile, "unpacking")
         try {
             unpacked.deleteRecursively()
-            ZipFile(engine).use { zip ->
+            ZipFile(zipFile).use { zip ->
                 for (entry in zip.entries()) {
                     if (entry.isDirectory) continue
                     val file = File(unpacked, entry.name)
@@ -143,8 +161,11 @@ object Downloader {
                     zip.getInputStream(entry).use { from -> file.outputStream().use { from.copyTo(it) } }
                 }
             }
-            if (engine.delete()) engineIsNew = unpacked.renameTo(engine)
-        } catch (e: Exception) {
+            if (!engine.deleteRecursively() || !unpacked.renameTo(engine)) {
+                throw IOException("Couldn't replace the old version.")
+            }
+            engineIsNew = true
+        } finally {
             unpacked.deleteRecursively()
         }
     }
@@ -176,7 +197,7 @@ object Downloader {
             warmUp(context) // The first run of a new yt-dlp is slow. Get it over with now.
             result
         } catch (e: Exception) {
-            UPDATE_FAILED
+            updateProblem(e)
         }
     }
 
@@ -192,28 +213,50 @@ object Downloader {
         if (!lock.tryLock(waitSeconds, TimeUnit.SECONDS)) {
             return "The engine is busy with a video. Try again when it's finished."
         }
+        val download = File(context.cacheDir, "newest-engine")
         return try {
-            if (!checked.exists()) {
-                // The library keeps its own note of which yt-dlp is installed, and
-                // skips the update if that's the newest. After reinstalling the app,
-                // Android can bring back that note but not yt-dlp itself, so the
-                // old one built into the app would never be updated. Without our
-                // own file we can't trust the note, so throw it away.
-                context.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE)
-                    .edit().remove("dlpVersion").commit()
+            val address = connect(NEWEST_ENGINE) { it.getHeaderField("Location") }
+                ?: throw IOException("No newest version found.")
+            if (checked.exists() && checked.readText() == address) {
+                checked.setLastModified(System.currentTimeMillis())
+                "You already have the newest version ✓"
+            } else {
+                connect(address, follow = true) { page ->
+                    page.inputStream.use { from -> download.outputStream().use { from.copyTo(it) } }
+                }
+                installEngine(context, download)
+                checked.writeText(address)
+                "Updated ✓"
             }
-            val status = YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel._STABLE)
-            unpackEngine(context)
-            checked.createNewFile()
-            checked.setLastModified(System.currentTimeMillis())
-            if (status == YoutubeDL.UpdateStatus.DONE) "Updated ✓" else "You already have the newest version ✓"
         } catch (e: Exception) {
-            unpackEngine(context)
-            UPDATE_FAILED
+            updateProblem(e)
         } finally {
+            download.delete()
             lock.unlock()
         }
     }
+
+    /** Opens [address], and lets [read] take what it needs from the answer. */
+    private fun <T> connect(address: String, follow: Boolean = false, read: (HttpURLConnection) -> T): T {
+        val page = URL(address).openConnection() as HttpURLConnection
+        try {
+            page.instanceFollowRedirects = follow
+            page.connectTimeout = 15_000
+            page.readTimeout = 30_000
+            if (page.responseCode >= 400) throw IOException("The website answered: error ${page.responseCode}.")
+            return read(page)
+        } finally {
+            page.disconnect()
+        }
+    }
+
+    /** Says why updating yt-dlp didn't work. */
+    private fun updateProblem(e: Exception): String =
+        if (e is UnknownHostException) {
+            "Couldn't reach github.com, where updates come from. Check your internet connection."
+        } else {
+            "Couldn't update. Try again later. (${e.message ?: e.javaClass.simpleName})"
+        }
 
     /** Runs yt-dlp and waits for it to finish. See [download] for [processId]. */
     private fun run(
