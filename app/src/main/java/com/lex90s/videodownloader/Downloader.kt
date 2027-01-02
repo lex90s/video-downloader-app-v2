@@ -19,9 +19,14 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantReadWriteLock
-import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import kotlin.concurrent.read
 
 /**
@@ -55,6 +60,15 @@ object Downloader {
     /** Internal note used when a video is from a site this version doesn't download from. */
     private const val BLOCKED = "This video is from a blocked site."
 
+    /** Internal note used when trimming, if the part asked for is after the video's end. */
+    private const val ENDS_EARLIER = "The video ends before the chosen start time."
+
+    /**
+     * Where the makers of yt-dlp publish it. This always forwards to the newest
+     * version, whose own address has the version number in it.
+     */
+    private const val NEWEST_ENGINE = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+
     /** Most videos we list from one page, so a huge page doesn't take forever. */
     private const val MAX_FOUND = 200
 
@@ -77,9 +91,10 @@ object Downloader {
     )
 
     /**
-     * An empty file whose date says when we last checked for a newer yt-dlp.
-     * It's kept inside yt-dlp's own folder, so that if yt-dlp is ever replaced
-     * by the old one built into the app, this disappears with it.
+     * A small file holding the address the current yt-dlp was downloaded from.
+     * Its date says when we last checked for a newer one. It's kept inside
+     * yt-dlp's own folder, so that if yt-dlp is ever replaced by the old one
+     * built into the app, this disappears with it.
      */
     private fun lastCheck(context: Context) = File(engine(context), "last-update-check")
 
@@ -123,21 +138,46 @@ object Downloader {
     private fun unpackEngine(context: Context) {
         val engine = engine(context)
         if (!engine.isFile) return // Already unpacked.
+        try {
+            installEngine(context, engine)
+        } catch (e: Exception) {
+            // See above.
+        }
+    }
+
+    /** Unpacks [zipFile] and puts it in place of the yt-dlp we have. If that fails, nothing changes. */
+    private fun installEngine(context: Context, zipFile: File) {
+        val engine = engine(context)
         val unpacked = File(engine.parentFile, "unpacking")
         try {
             unpacked.deleteRecursively()
-            ZipFile(engine).use { zip ->
-                for (entry in zip.entries()) {
+            zipFile.inputStream().buffered().use { file ->
+                // yt-dlp puts a line of text, "#!/usr/bin/env python3", in front of
+                // the zip. Newer Android versions refuse to open a zip like that,
+                // so skip the line and read what comes after it.
+                file.mark(2)
+                if (file.read() == '#'.code) {
+                    do { val next = file.read() } while (next != '\n'.code && next != -1)
+                } else {
+                    file.reset()
+                }
+                val zip = ZipInputStream(file)
+                while (true) {
+                    val entry = zip.nextEntry ?: break
                     if (entry.isDirectory) continue
-                    val file = File(unpacked, entry.name)
+                    val target = File(unpacked, entry.name)
                     // Never write outside the folder, whatever the zip file says.
-                    if (!file.canonicalPath.startsWith(unpacked.canonicalPath + "/")) continue
-                    file.parentFile?.mkdirs()
-                    zip.getInputStream(entry).use { from -> file.outputStream().use { from.copyTo(it) } }
+                    if (!target.canonicalPath.startsWith(unpacked.canonicalPath + "/")) continue
+                    target.parentFile?.mkdirs()
+                    target.outputStream().use { zip.copyTo(it) }
                 }
             }
-            if (engine.delete()) engineIsNew = unpacked.renameTo(engine)
-        } catch (e: Exception) {
+            if (!File(unpacked, "__main__.py").exists()) throw IOException("This isn't yt-dlp.")
+            if (!engine.deleteRecursively() || !unpacked.renameTo(engine)) {
+                throw IOException("Couldn't replace the old version.")
+            }
+            engineIsNew = true
+        } finally {
             unpacked.deleteRecursively()
         }
     }
@@ -153,38 +193,91 @@ object Downloader {
         if (!prefs.getBoolean(AUTO_UPDATE, false)) return
         val checked = lastCheck(context)
         if (System.currentTimeMillis() - checked.lastModified() < UPDATE_EVERY_MS) return
-        // A video is being looked up or downloaded right now: try again next time.
-        val lock = engineLock.writeLock()
-        if (!lock.tryLock()) return
+        // If a video is being looked up or downloaded right now, don't wait: try again next time.
+        // If updating fails, that's not a problem: the version we have still works for most links.
+        update(context, waitSeconds = 0)
+    }
+
+    /**
+     * Fetches the newest yt-dlp when you press "Update now", whether or not
+     * daily updates are on. Returns a short message about how it went.
+     */
+    suspend fun updateNow(context: Context): String = withContext(Dispatchers.IO) {
         try {
-            if (!checked.exists()) {
-                // The library keeps its own note of which yt-dlp is installed, and
-                // skips the update if that's the newest. After reinstalling the app,
-                // Android can bring back that note but not yt-dlp itself, so the
-                // old one built into the app would never be updated. Without our
-                // own file we can't trust the note, so throw it away.
-                context.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE)
-                    .edit().remove("dlpVersion").commit()
-            }
-            YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel._STABLE)
-            unpackEngine(context)
-            checked.createNewFile()
-            checked.setLastModified(System.currentTimeMillis())
+            prepare(context)
+            val result = update(context, waitSeconds = 20)
+            warmUp(context) // The first run of a new yt-dlp is slow. Get it over with now.
+            result
         } catch (e: Exception) {
-            // Not a problem: the version we already have still works for most links.
-            unpackEngine(context)
+            updateProblem(e)
+        }
+    }
+
+    /**
+     * Fetches the newest yt-dlp. It can't be replaced while it's finding or
+     * downloading a video, so this first waits up to [waitSeconds] for that.
+     * Returns a short message about how it went.
+     */
+    @Synchronized
+    private fun update(context: Context, waitSeconds: Long): String {
+        val checked = lastCheck(context)
+        val lock = engineLock.writeLock()
+        if (!lock.tryLock(waitSeconds, TimeUnit.SECONDS)) {
+            return "The engine is busy with a video. Try again when it's finished."
+        }
+        val download = File(context.cacheDir, "newest-engine")
+        return try {
+            val address = connect(NEWEST_ENGINE) { it.getHeaderField("Location") }
+                ?: throw IOException("No newest version found.")
+            if (checked.exists() && checked.readText() == address) {
+                checked.setLastModified(System.currentTimeMillis())
+                "You already have the newest version ✓"
+            } else {
+                connect(address, follow = true) { page ->
+                    page.inputStream.use { from -> download.outputStream().use { from.copyTo(it) } }
+                }
+                installEngine(context, download)
+                checked.writeText(address)
+                "Updated ✓"
+            }
+        } catch (e: Exception) {
+            updateProblem(e)
         } finally {
+            download.delete()
             lock.unlock()
         }
     }
+
+    /** Opens [address], and lets [read] take what it needs from the answer. */
+    private fun <T> connect(address: String, follow: Boolean = false, read: (HttpURLConnection) -> T): T {
+        val page = URL(address).openConnection() as HttpURLConnection
+        try {
+            page.instanceFollowRedirects = follow
+            page.connectTimeout = 15_000
+            page.readTimeout = 30_000
+            if (page.responseCode >= 400) throw IOException("The website answered: error ${page.responseCode}.")
+            return read(page)
+        } finally {
+            page.disconnect()
+        }
+    }
+
+    /** Says why updating yt-dlp didn't work. */
+    private fun updateProblem(e: Exception): String =
+        if (e is UnknownHostException) {
+            "Couldn't reach github.com, where updates come from. Check your internet connection."
+        } else {
+            "Couldn't update. Try again later. (${e.message ?: e.javaClass.simpleName})"
+        }
 
     /** Runs yt-dlp and waits for it to finish. See [download] for [processId]. */
     private fun run(
         request: YoutubeDLRequest,
         processId: String? = null,
+        errorsInOutput: Boolean = false,
         onProgress: ((Float, Long, String) -> Unit)? = null,
     ): YoutubeDLResponse = engineLock.read {
-        YoutubeDL.getInstance().execute(request, processId, onProgress)
+        YoutubeDL.getInstance().execute(request, processId, errorsInOutput, onProgress)
     }
 
     /**
@@ -374,6 +467,8 @@ object Downloader {
      * exact size, the closest smaller one is used, or if there's no smaller
      * one, the smallest it has.
      *
+     * [trim] is the part of the video to download, or null for all of it.
+     *
      * [processId] is a name for the running yt-dlp, so [stop] can stop it
      * when you press Cancel. A cancelled download throws CancellationException.
      *
@@ -387,6 +482,7 @@ object Downloader {
         url: String,
         item: Int? = null,
         quality: Quality = Quality.BEST,
+        trim: Trim? = null,
         processId: String? = null,
         onStatus: (String) -> Unit,
         onProgress: (Float) -> Unit,
@@ -442,22 +538,30 @@ object Downloader {
                     "%(title).60B [%(id)s].%(ext)s"
                 }
                 fun fetch(lookupFile: File?) {
+                    val ffmpeg = if (trim != null) TrimProgress(trim) else null
                     try {
                         val request = newRequest(
                             link, workFolder, fileName,
-                            isTumblr = tumblrPost != null, item = item, quality = quality,
+                            isTumblr = tumblrPost != null, item = item, quality = quality, trim = trim,
                             lookupFile = lookupFile,
                         )
-                        val response = run(request, processId) { progress, _, _ ->
-                            if (progress > 0f) {
+                        val response = run(
+                            request, processId, errorsInOutput = ffmpeg != null,
+                        ) { progress, _, line ->
+                            if (ffmpeg != null) {
+                                if (ffmpeg.read(line)) onStatus("Downloading…")
+                                ffmpeg.percent?.let { onProgress(it) }
+                            } else if (progress > 0f) {
                                 onStatus("Downloading…")
                                 onProgress(progress)
                             }
                         }
                         engineOutput += response.out.orEmpty()
                     } catch (e: Exception) {
-                        engineError = e
+                        engineError = if (ffmpeg != null) Exception(ffmpeg.messages.toString(), e) else e
                     }
+                    ensureActive()
+                    if (engineError == null && ffmpeg?.isPastTheEnd == true) throw Exception(ENDS_EARLIER)
                 }
                 fetch(lookupFile)
                 if (lookupFile != null && savedVideos(workFolder).isEmpty()) {
@@ -512,9 +616,62 @@ object Downloader {
      */
     fun stop(processId: String) {
         try {
-            YoutubeDL.getInstance().destroyProcessById(processId)
+            if (YoutubeDL.getInstance().destroyProcessById(processId)) stopFFmpeg()
         } catch (e: Exception) {
             // Already stopped. Nothing to do.
+        }
+    }
+
+    /**
+     * When trimming, yt-dlp hands the download to another program, FFmpeg, which
+     * would carry on by itself after yt-dlp is stopped. Android only shows us
+     * this app's own programs, and only one download runs at a time, so any
+     * FFmpeg we find belongs to the download that was cancelled.
+     */
+    private fun stopFFmpeg() {
+        File("/proc").listFiles().orEmpty().forEach { folder ->
+            val id = folder.name.toIntOrNull() ?: return@forEach
+            val command = try { File(folder, "cmdline").readText() } catch (e: IOException) { "" }
+            if (command.substringBefore('\u0000').endsWith("/libffmpeg.so")) {
+                android.os.Process.killProcess(id)
+            }
+        }
+    }
+
+    /**
+     * Follows a trimmed download. FFmpeg does those, and instead of a percentage
+     * it reports how much of the video it has saved, like "time=00:00:12.50".
+     */
+    private class TrimProgress(private val trim: Trim) {
+        /** From 0 to 100, or null if we don't know how long the part is. */
+        var percent: Float? = null
+            private set
+
+        /** FFmpeg counts below zero if the video ended before the start of the part. */
+        var isPastTheEnd = false
+            private set
+
+        /** Everything else that was said, to explain what went wrong. */
+        val messages = StringBuilder()
+
+        /** Reads one line. Returns true if it was about progress. */
+        fun read(line: String): Boolean {
+            val time = TIME.find(line)
+            if (time == null) {
+                messages.appendLine(line)
+                return false
+            }
+            val (minus, hours, minutes, seconds) = time.destructured
+            isPastTheEnd = minus.isNotEmpty()
+            if (!isPastTheEnd && trim.end != null) {
+                val saved = hours.toInt() * 3600 + minutes.toInt() * 60 + seconds.toInt()
+                percent = (100f * saved / (trim.end - trim.start)).coerceAtMost(100f)
+            }
+            return true
+        }
+
+        private companion object {
+            val TIME = Regex("size=.*time=(-?)(\\d+):(\\d+):(\\d+)")
         }
     }
 
@@ -526,6 +683,7 @@ object Downloader {
         isTumblr: Boolean,
         item: Int?,
         quality: Quality,
+        trim: Trim?,
         lookupFile: File?,
     ) =
         // With a lookup file, the file says which video to download, so the link isn't given.
@@ -541,6 +699,8 @@ object Downloader {
             // ("res" counts the shorter side, so 720p means the same for
             // upright phone videos as for wide ones.)
             quality.height?.let { addOption("-S", "res:$it") }
+            // Download only part of the video.
+            if (trim != null) addOption("--download-sections", trim.engineOption)
             // Tumblr stores videos as .mov files. Repackage them as .mp4 so every
             // gallery app plays them. This is quick: the picture and sound
             // themselves aren't changed.
@@ -596,6 +756,9 @@ object Downloader {
         return when {
             text.contains(BLOCKED) ->
                 "This app doesn't download videos from this website."
+            text.contains(ENDS_EARLIER) ->
+                "This video is shorter than the start time you chose, so there was " +
+                    "nothing to save."
             needsLogin ->
                 "This video is only visible to logged-in users, so it can't be " +
                     "downloaded. Public videos from the same site should still work."
@@ -624,7 +787,7 @@ object Downloader {
             // the website changed and yt-dlp hasn't caught up yet.
             text.contains("please report this issue", ignoreCase = true) ->
                 "The download engine couldn't read this website. The site may have " +
-                    "changed. Daily engine updates (on the home screen) usually fix this."
+                    "changed. Updating the download engine (on the home screen) usually fixes this."
             else -> {
                 // Show yt-dlp's own error line, which usually says what went wrong.
                 text.lines().lastOrNull { it.startsWith("ERROR:") }

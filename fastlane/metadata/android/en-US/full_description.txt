@@ -8,6 +8,7 @@ It's made for videos you have the right to keep: clips you posted yourself, vide
 <li>Or open Keepframe and paste a link to a web page.</li>
 <li>Keepframe looks for the videos on the page. If there are several, tick the ones you want.</li>
 <li>Pick a quality (Best, 1080p, 720p, 480p or 360p). Lower qualities make smaller files.</li>
+<li>Only want part of a long video? Tap Trim and choose where it starts and ends.</li>
 <li>Tap Download. Videos are saved to your gallery in Movies &gt; Keepframe.</li>
 </ul>
 

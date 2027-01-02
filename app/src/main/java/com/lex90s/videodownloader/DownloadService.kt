@@ -64,6 +64,10 @@ class DownloadService : Service() {
         // Which video on a page with several, or null for "the link's video".
         val item = intent?.getIntExtra(EXTRA_ITEM, 0)?.takeIf { it > 0 }
         val quality = Quality.fromName(intent?.getStringExtra(EXTRA_QUALITY))
+        // Which part of the video to download, or null for all of it.
+        val trim = intent?.takeIf { it.hasExtra(EXTRA_TRIM_START) }?.let {
+            Trim(it.getIntExtra(EXTRA_TRIM_START, 0), it.getIntExtra(EXTRA_TRIM_END, 0).takeIf { end -> end > 0 })
+        }
 
         // Android requires the notification to appear straight away.
         Notifications.createChannels(this)
@@ -83,7 +87,7 @@ class DownloadService : Service() {
         DownloadTracker.update(downloadId, DownloadState.Working("Waiting…", null))
         jobs[downloadId] = scope.launch {
             try {
-                oneAtATime.withLock { runDownload(downloadId, url, item, quality) }
+                oneAtATime.withLock { runDownload(downloadId, url, item, quality, trim) }
             } finally {
                 // Runs whether the download finished, failed or was cancelled.
                 unfinished--
@@ -107,7 +111,7 @@ class DownloadService : Service() {
         scope.launch(Dispatchers.IO) { Downloader.stop(processId(id)) }
     }
 
-    private suspend fun runDownload(id: Int, url: String, item: Int?, quality: Quality) {
+    private suspend fun runDownload(id: Int, url: String, item: Int?, quality: Quality, trim: Trim?) {
         var lastShownPercent = -1
         var status = "Getting ready…"
         var percent: Float? = null
@@ -136,6 +140,7 @@ class DownloadService : Service() {
                 url = url,
                 item = item,
                 quality = quality,
+                trim = trim,
                 processId = processId(id),
                 onStatus = { status = it; report() },
                 onProgress = { percent = it; report() },
@@ -188,19 +193,32 @@ class DownloadService : Service() {
         private const val EXTRA_ID = "download_id"
         private const val EXTRA_ITEM = "item"
         private const val EXTRA_QUALITY = "quality"
+        private const val EXTRA_TRIM_START = "trim_start"
+        private const val EXTRA_TRIM_END = "trim_end"
 
         /**
          * Starts downloading [url] in the background. Returns the download's number.
          * [item] picks one video from a page with several (see Downloader.findVideos).
          * [quality] is how sharp the video should be.
+         * [trim] is the part to download, or null for the whole video.
          */
-        fun start(context: Context, url: String, item: Int? = null, quality: Quality = Quality.BEST): Int {
+        fun start(
+            context: Context,
+            url: String,
+            item: Int? = null,
+            quality: Quality = Quality.BEST,
+            trim: Trim? = null,
+        ): Int {
             val id = DownloadTracker.newId()
             val intent = Intent(context, DownloadService::class.java)
                 .putExtra(EXTRA_URL, url)
                 .putExtra(EXTRA_ID, id)
                 .putExtra(EXTRA_QUALITY, quality.name)
             if (item != null) intent.putExtra(EXTRA_ITEM, item)
+            if (trim != null) {
+                intent.putExtra(EXTRA_TRIM_START, trim.start)
+                if (trim.end != null) intent.putExtra(EXTRA_TRIM_END, trim.end)
+            }
             ContextCompat.startForegroundService(context, intent)
             return id
         }

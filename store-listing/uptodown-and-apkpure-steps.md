@@ -21,6 +21,8 @@ Every fix lands in all three. Never upload the **foss** file to Uptodown.
    - a YouTube link and a Patreon link: both should say **This website isn't supported**
    - a shortened link that leads to a YouTube video (make one at https://tinyurl.com): same message
    - a link from another site that normally works: should download as usual
+   - a long video: tap **Trim**, type `100` and `130`, and tap **Download**. It should save only the part
+     from 1:00 to 1:30
 5. Still in **uptodownDebug**, try the video library:
    - share a link and download it: the steps should be exactly the same as before
    - open Keepframe from its icon and tap **Your videos**: the video should be there

@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,6 +37,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,6 +65,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -148,6 +153,9 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding)
+                            // Keep the boxes you type in above the keyboard.
+                            .imePadding()
                             .padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
@@ -177,6 +185,9 @@ class MainActivity : ComponentActivity() {
                                     onAutoUpdateChange = { on ->
                                         prefs.edit().putBoolean(Downloader.AUTO_UPDATE, on).apply()
                                     },
+                                    updating = links.updating,
+                                    updateMessage = links.updateMessage,
+                                    onUpdateNow = { links.updateNow() },
                                 )
                                 else -> LinkScreen(
                                     links = links,
@@ -292,6 +303,9 @@ fun HomeScreen(
     onFind: (String) -> Unit,
     autoUpdate: Boolean,
     onAutoUpdateChange: (Boolean) -> Unit,
+    updating: Boolean,
+    updateMessage: String?,
+    onUpdateNow: () -> Unit,
 ) {
     var typed by rememberSaveable { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -309,10 +323,6 @@ fun HomeScreen(
     val appName = stringResource(R.string.app_name)
     Text(appName, style = MaterialTheme.typography.headlineMedium)
     Text("To save a video, tap the Share button and choose $appName.")
-    Text(
-        "Only save videos you made yourself or have permission to save.",
-        style = MaterialTheme.typography.bodySmall,
-    )
     Text("Or paste a link to any web page", style = MaterialTheme.typography.titleMedium)
     val shownProblem = problem
     OutlinedTextField(
@@ -344,19 +354,59 @@ fun HomeScreen(
 
     // The daily engine update, which the person chose on first launch.
     var updateOn by remember { mutableStateOf(autoUpdate) }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("Update the download engine daily", fontWeight = FontWeight.Medium)
-            Text(
-                "Fetches the newest yt-dlp from its makers. Not checked by your app store.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
+    var explaining by rememberSaveable { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Update the download engine daily", fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        TextButton(
+            onClick = { explaining = true },
+            modifier = Modifier.semantics { contentDescription = "What is this?" },
+        ) { Text("?", style = MaterialTheme.typography.titleLarge) }
         Switch(checked = updateOn, onCheckedChange = { updateOn = it; onAutoUpdateChange(it) })
     }
+    // With daily updates switched off, you can still update whenever you like.
+    if (!updateOn) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedButton(onClick = onUpdateNow, enabled = !updating) { Text("Update now") }
+            if (updateMessage != null) Text(updateMessage, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    if (explaining) EngineExplanation(onClose = { explaining = false })
+}
+
+/** Opened with the question mark next to the daily update switch. */
+@Composable
+private fun EngineExplanation(onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("What is the download engine?") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    "It's the part of the app that finds and downloads videos: a free program " +
+                        "called yt-dlp, made by a separate team."
+                )
+                Text(
+                    "Websites change often, which can stop downloads from working. Its makers " +
+                        "fix this by releasing new versions."
+                )
+                Text(
+                    "Switched on: the app gets the newest version once a day, when you use it. " +
+                        "Switched off: you choose when, with Update now."
+                )
+                Text(
+                    "Updates come straight from the makers of yt-dlp, not through your app " +
+                        "store, so the store hasn't checked them."
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("OK") } },
+    )
 }
 
 /** Shown when something without a web link was shared to the app. */
@@ -450,16 +500,36 @@ private fun SingleLinkScreen(
                 if (chosen == null) {
                     if (result.title != null) Text(result.title, fontWeight = FontWeight.Medium)
                     QualityPicker(links.quality, onChoose = { links.chooseQuality(it) })
-                    Button(onClick = { links.downloadOne(result.item, result.title) }) {
-                        Text("Download")
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(
+                            onClick = { links.downloadOne(result.item, result.title) },
+                            enabled = links.trim?.makesSense != false,
+                        ) { Text("Download") }
+                        // Optional: download only part of the video.
+                        OutlinedButton(onClick = { links.toggleTrimming() }) {
+                            Text(if (links.trimming) "Don't trim" else "Trim")
+                        }
+                    }
+                    if (links.trimming) {
+                        TrimTimes(
+                            start = links.trimStart,
+                            end = links.trimEnd,
+                            trim = links.trim,
+                            onChange = { start, end -> links.setTrimTimes(start, end) },
+                        )
                     }
                 } else {
+                    val state = links.stateOf(chosen.downloadId)
                     OneDownloadProgress(
-                        state = links.stateOf(chosen.downloadId),
+                        state = state,
                         onCancel = { links.cancel(chosen) },
                         onRetry = { links.retryFailed() },
                         onOpenVideo = onOpenVideo,
                     )
+                    val stopped = state is DownloadState.Failed || state is DownloadState.Cancelled
+                    if (stopped && links.trim != null) {
+                        OutlinedButton(onClick = { links.changeTimes() }) { Text("Change times") }
+                    }
                 }
             }
 
@@ -547,8 +617,7 @@ fun QualityPicker(chosen: Quality, onChoose: (Quality) -> Unit) {
             if (chosen == Quality.BEST) {
                 "The sharpest version the site has."
             } else {
-                "Smaller file. If the site doesn't have ${chosen.label}, the closest " +
-                    "smaller size is used."
+                "If the site doesn't have ${chosen.label}, the closest smaller size is used."
             },
             style = MaterialTheme.typography.bodySmall,
         )
