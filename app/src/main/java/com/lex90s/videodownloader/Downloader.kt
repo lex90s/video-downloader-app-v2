@@ -26,7 +26,7 @@ import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantReadWriteLock
-import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import kotlin.concurrent.read
 
 /**
@@ -151,16 +151,28 @@ object Downloader {
         val unpacked = File(engine.parentFile, "unpacking")
         try {
             unpacked.deleteRecursively()
-            ZipFile(zipFile).use { zip ->
-                for (entry in zip.entries()) {
+            zipFile.inputStream().buffered().use { file ->
+                // yt-dlp puts a line of text, "#!/usr/bin/env python3", in front of
+                // the zip. Newer Android versions refuse to open a zip like that,
+                // so skip the line and read what comes after it.
+                file.mark(2)
+                if (file.read() == '#'.code) {
+                    do { val next = file.read() } while (next != '\n'.code && next != -1)
+                } else {
+                    file.reset()
+                }
+                val zip = ZipInputStream(file)
+                while (true) {
+                    val entry = zip.nextEntry ?: break
                     if (entry.isDirectory) continue
-                    val file = File(unpacked, entry.name)
+                    val target = File(unpacked, entry.name)
                     // Never write outside the folder, whatever the zip file says.
-                    if (!file.canonicalPath.startsWith(unpacked.canonicalPath + "/")) continue
-                    file.parentFile?.mkdirs()
-                    zip.getInputStream(entry).use { from -> file.outputStream().use { from.copyTo(it) } }
+                    if (!target.canonicalPath.startsWith(unpacked.canonicalPath + "/")) continue
+                    target.parentFile?.mkdirs()
+                    target.outputStream().use { zip.copyTo(it) }
                 }
             }
+            if (!File(unpacked, "__main__.py").exists()) throw IOException("This isn't yt-dlp.")
             if (!engine.deleteRecursively() || !unpacked.renameTo(engine)) {
                 throw IOException("Couldn't replace the old version.")
             }
